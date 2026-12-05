@@ -551,8 +551,8 @@ export function baueGelaende(plan, gitter, { schatten = true, namen = {}, wenig 
         if (Math.abs(zx - el.x) < el.b / 2 - 1.5) for (let i = 0; i < 5; i++) striche.push([zx + (i - 2) * 0.9, el.z, 0.5, el.t - 0.5]);
         // Der Name auf der Straße
         const sb = strassenSchrift('FAHRDIENST');
-        const sm = neu(new THREE.PlaneGeometry(6.2, 1.1).rotateX(-HALB), new THREE.MeshBasicMaterial({ map: sb, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 }), ax - 0.4, 0.19, el.z - 1.25);
-        sm.rotation.y = Math.PI;
+        neu(new THREE.PlaneGeometry(6.2, 1.1).rotateX(-HALB), new THREE.MeshBasicMaterial({ map: sb, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 }), ax - 0.4, 0.19, el.z - 1.25);
+        // (früher um 180° gedreht: Dann stand die Schrift auf dem Kopf, wenn man vom Bordstein aus – also von dort, wo man einsteigt – auf die Straße schaut)
       } else if (el.art === 'schranke') {
         // Eine offene Schranke am Rand des Geländes: Pfosten, rot-weißer Balken (steht schräg nach oben) und ein Wachhäuschen
         const quer = el.laengs === 'x', halb = (quer ? el.t : el.b) / 2 + 0.5;

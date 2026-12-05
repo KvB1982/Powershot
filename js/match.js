@@ -500,7 +500,7 @@ export class Match {
     // Wer selbst gerade einen Spielzug geschafft hat, trifft für den Rest des Punkts genauer.
     if (p.druck > 0) { sigma *= 1 + ZUG_STREUT * p.druck; vh *= 1 - ZUG_SCHWACH * p.druck; }
     if (p.sicher > 0) sigma *= 1 - p.sicher;
-    if (intent.schwung && p.isHuman) sigma *= R.uhrGenau;        // Schwung-Hilfe (siehe SCHWUNG_… in controls.js)
+    if (intent.schwung && p.isHuman) sigma *= 1 - (1 - R.uhrGenau) * (this.diff.uhrHilfe ?? 1);        // Schwung-Hilfe (siehe SCHWUNG_… in controls.js); auf Schwer und Profi hilft sie nur zum Teil (uhrHilfe)
     // Mental: Bei Breakball, Satzball und Matchball zittert die Hand – bei nervenstarken Spielern weniger.
     if (this.mode === 'match' && !this.lernZug && this.score.wichtigerPunkt()) sigma *= 1 + NERVEN * (NERVEN_MITTE - p.men);
     // Ausdauer: Wer müde ist, trifft ungenauer.
@@ -542,7 +542,7 @@ export class Match {
     opp.spaetVon = null; opp.spaetSeit = null;        // Controller: ab wann der beste Moment zum Schlagen vorbei ist
     // Taktik des Schlägers: Ein kluger Spieler verrät spät, wohin er spielt – der Gegner reagiert später.
     opp.react = opp.isHuman ? (opp.hilfe ? HILFS_SPAET : this.diff.meReact ?? 0.04) : this.diff.aiReact * (1.15 - 0.3 * opp.t) * (isServe ? 0.65 : 1 + TAKTIK_TARNT * (p.tak - 0.5));
-    if (shot.schwung && !opp.isHuman && !isServe) opp.react *= R.uhrUeberrascht;      // Schwung-Hilfe: Der Computer braucht länger, um loszulaufen
+    if (shot.schwung && !opp.isHuman && !isServe) opp.react *= 1 + (R.uhrUeberrascht - 1) * (this.diff.uhrHilfe ?? 1);      // Schwung-Hilfe: Der Computer braucht länger, um loszulaufen
     if (this.rek) { this.rek.schlag(this, p, from, shot, isServe, this.rekInfo || {}); this.rekInfo = null; }
     this.zugSchlag(p, opp, from, shot, isServe);
     p.plan = null; p.prep = 0;

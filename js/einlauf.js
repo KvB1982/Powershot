@@ -74,7 +74,9 @@ export class Einlauf {
     if (!this.an) return;
     this.nr++;
     this.t = 0;                        // Zeit seit Beginn dieses Teils
-    this.kamera.schnitt = true;        // die Kamera springt (ein „Schnitt“ wie im Film) statt zu fahren
+    // Die Kamera springt (ein „Schnitt“ wie im Film) statt zu fahren – aber erst, wenn der neue Teil ihr gesagt hat, wo sie stehen soll.
+    // (Früher sprang sie sofort und fuhr dann einen Augenblick lang über den Boden zur neuen Stelle.)
+    this.schnittKommt = true;
     const teil = this.teil;
     if (!teil) return this.ueberspringen();
     this.daSeit = 0; this.kamWer = null; this.kamSeite = null; this.ende = null;
@@ -251,6 +253,7 @@ export class Einlauf {
   kameraSetzen(von, nach, winkel) {
     const K = this.kamera;
     K.von = von; K.nach = nach; K.winkel = winkel;
+    if (this.schnittKommt) { K.schnitt = true; this.schnittKommt = false; }
   }
 }
 

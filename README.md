@@ -37,6 +37,18 @@ Dazu im Hauptmenü: **Schlagarten** (Schlagbuch), **Tennis-Wissen** (Lernen und 
 **Mini-Spiele und Quiz**, **Was ist was?** (jeder Menüpunkt in einem Satz) und **Wer spielt?** – Profile für mehrere Leute an
 einem Gerät, jeder mit eigenen Spielständen und eigener Steuerung, dazu Spielstand als Datei sichern und laden.
 
+Außerdem (Stand 5. Dezember 2026):
+
+- **Einlaufszene vor dem Match:** Die Spieler kommen herein, schlagen sich ein, dann zeigt das Spiel zwei Steckbriefe. Die lange Szene
+  kommt nur, wenn das Stadion neu ist; sonst nur die Steckbriefe (Einstellungen → Match → „Einlaufen vor dem Match“).
+- **Physik-Labor** (ganz unten im Hauptmenü): Schieberegler für Ball, Beine, Gegner und Hilfen, gleich ausprobieren, als eigene
+  Schwierigkeitsstufe speichern (gilt im Freien Spiel und im Training), als Datei sichern und wieder laden.
+- **Match-Rekorder** (Einstellungen, zuerst aus): schreibt auf, was im Match passiert, wertet es aus und spielt es wieder ab.
+  Jedes Profil sieht zuerst nur seine eigenen Aufnahmen.
+- **Handy als Schläger:** Einstellungen → Steuerung → „Handy als Schläger verbinden“ (QR-Code, braucht Internet auf beiden Geräten).
+- **Einstellungen** sind in sechs Gruppen zum Auf- und Zuklappen sortiert: Steuerung, Match, Ton und Stimmen, Bild und Kamera,
+  Turniergelände, Match-Rekorder.
+
 Turnierfelder wie in echt (Grand Slam 128, Masters 96 oder 56, ATP 500 32, ATP 250 28); Grand Slams gehen nur über zwei Gewinnsätze.
 Die ATP Finals laufen wie in echt: zwei Vierergruppen, Halbfinale, Finale.
 
@@ -117,16 +129,23 @@ das gibt das Spiel vor.
 
 ## Sound
 
-Alle Geräusche sind kleine Aufnahmen im Ordner `sounds/` (65 Dateien, zusammen etwa 2 MB): Schläge je Schlagart, Aufprall je Belag, Netz,
-quietschende Schuhe, Applaus, Staunen und Erschrecken des Publikums, Stadion im Hintergrund, Stimmen, Vögel, Schritte und der Fahrdienst
-auf dem Turniergelände, dazu Klänge für Menü und Mini-Spiele.
+Alle Geräusche sind kleine Aufnahmen im Ordner `sounds/`: Schläge je Schlagart, Aufprall je Belag, Netz, quietschende Schuhe,
+Publikum, Stadion im Hintergrund, Vögel, Schritte und der Fahrdienst auf dem Turniergelände, Klänge für Menü und Mini-Spiele.
 
-- **Alle Aufnahmen sind frei (Lizenz CC0)**, gesucht bei [Freesound](https://freesound.org) und [Kenney](https://kenney.nl/assets).
-  Wer was aufgenommen hat, steht in [`sounds/QUELLEN.md`](sounds/QUELLEN.md).
-- Anhören: `python tools/server.py`, dann http://localhost:8765/tools/sounds.html · Prüfen: `node tools/sounds.mjs`
+- **Schläge, Schuhe, Gelände, Menü:** echte Aufnahmen mit Lizenz CC0 von [Freesound](https://freesound.org) und
+  [Kenney](https://kenney.nl/assets). Wer was aufgenommen hat, steht in [`sounds/QUELLEN.md`](sounds/QUELLEN.md).
+- **Publikum:** selbst erzeugte Aufnahmen (Dateien `ki_…`, erzeugt mit 3D AI Studio), ohne Stimmen echter Matches. Das Publikum
+  reagiert je nach Spielsituation: enttäuschtes „Ohhh“ beim Fehler, Applaus nach langen Ballwechseln, Gemurmel vor dem Matchball,
+  Ovation am Ende. In kleinen Stadien klatscht nur eine Handvoll Leute.
+- **Schiedsrichter und Linienrichter:** 315 kleine Aufnahmen in `sounds/stimme/` (erzeugte Stimmen, kein echter Schiedsrichter):
+  Spielstand auf Englisch wie im Fernsehen, „Out!“ und „Fault!“ von den Linienrichtern, die Nachnamen aller 200 Profis.
+  Der Schiedsrichter klingt wie über Stadion-Lautsprecher (abschaltbar). Deutsch spricht die Sprachausgabe des Geräts.
+- Anhören: `python tools/server.py`, dann http://localhost:8765/tools/sounds.html und http://localhost:8765/tools/stimmen.html ·
+  Prüfen: `node tools/sounds.mjs` und `node tools/stimme.mjs`
 - Welche Datei wofür benutzt wird und wie laut, steht oben in `js/audio.js` (Tabelle `KLAENGE`).
-- Einstellungen: „Ton“ an/aus, „Lautstärke“, „Publikum und Umgebung“ (normal, leise, aus), „Schiedsrichter spricht“.
-- Der Schiedsrichter spricht mit der Sprachausgabe des Geräts. Lädt eine Aufnahme noch (oder fehlt sie), erzeugt der Browser ein einfaches Ersatz-Geräusch.
+- Einstellungen → „Ton und Stimmen“: Ton an/aus, Lautstärke, Publikum und Umgebung (normal, leise, aus), Schiedsrichter und
+  Linienrichter (Englisch, Deutsch, aus), Schiedsrichter über Lautsprecher.
+- Lädt eine Aufnahme noch (oder fehlt sie), erzeugt der Browser ein einfaches Ersatz-Geräusch.
 - iPad und iPhone: Der Ton startet erst nach dem ersten Tippen, und mit dem Schalter „Stumm“ bleibt alles still.
 
 ## Steuerung
@@ -173,10 +192,11 @@ Geschlagen wird nur mit einem Wisch. Drei Dinge zählen:
 |---|---|
 | Leicht | Deine Bälle bleiben immer im Feld. Schlägst du einmal nicht, kommt ein schwacher Hilfs-Schlag – dann greift der Gegner aber an |
 | Mittel | Seitlich bleiben deine Bälle drin, kaum Netzfehler. Wer nur in die Mitte spielt, wird angegriffen |
-| Schwer | Volle Streuung, Aus und Netz möglich, der Gegner greift oft an |
-| Profi | Wie Schwer, stärkster Gegner, kein Landepunkt-Ring |
+| Schwer | Volle Streuung, Aus und Netz möglich, der Gegner greift oft an. Die Schwung-Hilfen (Uhr, Handy) helfen nur halb |
+| Profi | Wie Schwer, stärkster Gegner, kein Landepunkt-Ring, Schwung-Hilfen nur zu einem Viertel |
 
-Nachmessen: `node tools/kind.mjs` lässt drei künstliche Spieler (macht nichts / drückt nur / zielt) auf jeder Stufe antreten.
+Nachmessen: `node tools/kind.mjs` lässt vier künstliche Spieler (macht nichts / drückt nur / zielt / schwingt wie mit der Uhr) auf jeder Stufe antreten.
+Eigene Stufen baut man im Physik-Labor.
 
 ## Aufbau des Codes
 

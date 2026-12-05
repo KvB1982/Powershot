@@ -73,13 +73,29 @@ function male(plan, mitNamen) {
   const schrift = (text, x, y, gross) => {
     k.font = `bold ${gross}px system-ui, sans-serif`; k.lineWidth = gross / 3.2; k.strokeStyle = 'rgba(255,255,255,0.92)'; k.strokeText(text, x, y); k.fillStyle = '#1a2440'; k.fillText(text, x, y);
   };
-  if (mitNamen) for (const el of plan.teile) if ((el.a === 'stadion' || el.a === 'hotel') && el.name) schrift(el.name, kx(el.x), kz(el.z - el.t / 2) - 11, 17);
+  // Damit sich Namen nicht überdecken (bei kleinen Geländen stehen die Türen dicht beieinander), merkt sich die Karte,
+  // wo schon ein Name steht. Ein neuer Name probiert vier Stellen: unter, über, rechts und links von seinem Kreis.
+  // Passt keine, bleibt er weg (antippen kann man den Kreis trotzdem). Denselben Namen gibt es nur einmal.
+  const belegt = [], namen = new Set();
+  const platz = (text, x, y, gross) => { k.font = `bold ${gross}px system-ui, sans-serif`; const b = k.measureText(text).width / 2 + 3, h = gross * 0.62; return [x - b, y - h, x + b, y + h]; };
+  const frei = (r) => r[0] >= 2 && r[2] <= c.width - 2 && r[1] >= 2 && r[3] <= c.height - 2 && !belegt.some((o) => r[0] < o[2] && r[2] > o[0] && r[1] < o[3] && r[3] > o[1]);
+  const kern = (name) => String(name).replace(/\s*\(.*\)\s*$/, '').trim().toLowerCase();      // „Platz 1 (Centre Court)“ und „Platz 1“ sind derselbe Name
+  const nameHin = (text, stellen, gross) => {
+    if (namen.has(kern(text))) return;
+    for (const [x, y] of stellen) { const r = platz(text, x, y, gross); if (frei(r)) { schrift(text, x, y, gross); belegt.push(r); namen.add(kern(text)); return; } }
+  };
+  if (mitNamen) for (const el of plan.teile) if ((el.a === 'stadion' || el.a === 'hotel') && el.name) { const x = kx(el.x), y = kz(el.z - el.t / 2) - 11; nameHin(el.name, [[x, y], [x, kz(el.z)], [x, kz(el.z + el.t / 2) + 12]], 17); }
   const orte = stadt ? plan.orte.filter((o) => o.id === 'start' || o.id === 'ziel') : plan.orte;
   for (const o of orte) {
     const x = kx(o.tx), y = kz(o.tz), rr = o.info ? 9 : 13;
     k.fillStyle = 'rgba(255,255,255,0.94)'; k.strokeStyle = o.info ? '#2a7fd8' : '#1f4f9e'; k.lineWidth = 2; k.beginPath(); k.arc(x, y, rr, 0, 7); k.fill(); k.stroke();
     k.font = `${o.info ? 11 : 16}px system-ui, "Apple Color Emoji", "Noto Color Emoji", sans-serif`; k.fillStyle = '#000'; k.fillText(zeichenVon(o), x, y + 1);
-    if (mitNamen && !o.info && o.name) schrift(o.name, x, y + rr + 10, 15);
+    belegt.push([x - rr, y - rr, x + rr, y + rr]);       // auf einem Kreis soll kein Name stehen
+  }
+  if (mitNamen) for (const o of orte) {
+    if (o.info || !o.name) continue;
+    const x = kx(o.tx), y = kz(o.tz), rr = 13, halb = (k.font = 'bold 15px system-ui, sans-serif', k.measureText(o.name).width / 2);
+    nameHin(o.name, [[x, y + rr + 10], [x, y - rr - 10], [x + rr + halb + 6, y], [x - rr - halb - 6, y]], 15);
   }
   return { c, mass, x0, z0 };
 }
@@ -192,6 +208,12 @@ export class GelaendeKarte {
       k.fillStyle = f; k.strokeStyle = '#1a2440'; k.lineWidth = 3; k.beginPath(); k.arc(kx(x), kz(z), r, 0, 7); k.fill(); k.stroke();
       k.font = 'bold 14px system-ui, sans-serif'; k.textAlign = 'center'; k.lineWidth = 4; k.strokeStyle = '#fff'; k.strokeText(text, kx(x), kz(z) - r - 8); k.fillStyle = '#1a2440'; k.fillText(text, kx(x), kz(z) - r - 8);
     };
+    // Orte, die es bei diesem Turnier nicht gibt, bekommen ein Schloss (this.gesperrt setzt app.js am Turniertag)
+    if (this.gesperrt) for (const o of this.plan.orte) if (!o.info && this.gesperrt(o)) {
+      k.font = '15px system-ui, "Apple Color Emoji", "Noto Color Emoji", sans-serif'; k.textAlign = 'center'; k.textBaseline = 'middle';
+      k.fillStyle = 'rgba(255,255,255,0.95)'; k.beginPath(); k.arc(kx(o.tx) + 12, kz(o.tz) - 12, 10, 0, 7); k.fill();
+      k.fillStyle = '#000'; k.fillText('🔒', kx(o.tx) + 12, kz(o.tz) - 11);
+    }
     if (s.ziel) marke(s.ziel.x, s.ziel.z, '#ffd23a', 10, 'Dein Ziel');
     marke(s.x, s.z, '#1e66ff', 9, 'Du');
     // Wo bin ich? Der nächste Ort mit Namen

@@ -74,6 +74,26 @@ export function stufeHolen(stand, id) {      // eine gespeicherte Stufe zurück 
 }
 export function stufeWeg(stand, id) { stand.stufen = stand.stufen.filter((e) => e.id !== id); }
 
+// Stufen aus einer gesicherten Datei dazuholen (die Datei kommt von „Meine Stufen als Datei sichern“).
+// Gibt zurück, wie viele Stufen übernommen wurden – oder -1, wenn die Datei keine Powershot-Stufen enthält.
+// Eine Stufe mit einem Namen, den es schon gibt, ersetzt die alte. Ist kein Platz mehr, bleibt der Rest weg.
+export function stufenEinlesen(stand, text, DIFF) {
+  let d = null;
+  try { d = JSON.parse(text); } catch (e) { return -1; }
+  if (!d || d.powershotLabor !== 1 || !Array.isArray(d.stufen)) return -1;
+  let n = 0;
+  for (const e of d.stufen) {
+    if (!e || !DIFF[e.basis]) continue;
+    const name = String(e.name || '').replace(/[<>]/g, '').trim().slice(0, 24) || 'Meine Stufe';
+    const eintrag = { id: 'e' + Date.now().toString(36) + n, name, basis: e.basis, werte: geaendert(e.werte, DIFF[e.basis]) };
+    const alt = stand.stufen.findIndex((x) => x.name.toLowerCase() === name.toLowerCase());
+    if (alt >= 0) { eintrag.id = stand.stufen[alt].id; stand.stufen[alt] = eintrag; n++; continue; }
+    if (stand.stufen.length >= STUFEN_MAX) continue;
+    stand.stufen.push(eintrag); n++;
+  }
+  return n;
+}
+
 // Kurze Beschreibung einer Stufe: „Mittel · 4 Regler verstellt“
 export function kurzText(e, DIFF) {
   const n = Object.keys(e.werte).length;
@@ -95,36 +115,46 @@ function reglerHtml(stand, r, DIFF) {
   return `<div class="lr ${anders ? 'anders' : ''}" data-zeile="${r.id}">${kopf}${regler}<p class="dim">${r.text}</p></div>`;
 }
 
-export function laborHtml(stand, DIFF, zurueck) {
+// offen = { gruppe: true } – welche Gruppen aufgeklappt sind (ohne Angabe: alle). Eine zugeklappte Gruppe zeigt nur,
+// wie viele ihrer Regler verstellt sind. meldung = ein Satz, der oben steht (zum Beispiel nach dem Laden einer Datei).
+export function laborHtml(stand, DIFF, zurueck, offen = null, meldung = '') {
   const n = anzahl(stand);
   const testen = `<div class="row">
       <button class="primary grow" data-a="laborTest" data-v="match">▶ Kurzes Match</button>
       <button class="grow" data-a="laborTest" data-v="ballmaschine">▶ Ballmaschine</button>
       <button class="grow" data-a="laborTest" data-v="aufschlag">▶ Aufschlag</button></div>`;
-  const gruppe = (g) => `<div class="panel labor"><h3>${GRUPPEN[g].name}</h3><p class="dim">${GRUPPEN[g].text}</p>
-      ${REGLER.filter((r) => r.gruppe === g).map((r) => reglerHtml(stand, r, DIFF)).join('')}</div>`;
+  const gruppe = (g) => {
+    const liste = REGLER.filter((r) => r.gruppe === g), anders = liste.filter((r) => r.id in stand.werte).length;
+    const auf = !offen || !!offen[g];
+    return `<div class="panel labor ${auf ? 'auf' : 'zu'}">
+      <button class="setg-kopf" data-a="laborGruppe" data-v="${g}" aria-expanded="${auf}"><b>${GRUPPEN[g].name}</b>
+        <span class="dim">${liste.length} Regler${anders ? ` · <span class="lr-zahl">${anders} verstellt</span>` : ''}</span><i>${auf ? '▾' : '▸'}</i></button>
+      ${auf ? `<p class="dim">${GRUPPEN[g].text}</p>${liste.map((r) => reglerHtml(stand, r, DIFF)).join('')}` : ''}</div>`;
+  };
   const stufen = stand.stufen.map((e) => `<div class="lr-stufe"><div><b>${esc(e.name)}</b> <span class="dim">${kurzText(e, DIFF)}</span>
         ${e.werte && Object.keys(e.werte).length ? `<br><small class="dim">${unterschiede(e, DIFF).join(' · ')}</small>` : ''}</div>
       <div class="row"><button data-a="laborHolen" data-v="${e.id}">Auf die Regler legen</button><button class="ghost" data-a="laborWeg" data-v="${e.id}">Löschen</button></div></div>`).join('');
+  const alleAuf = !offen || Object.keys(GRUPPEN).every((g) => offen[g]);
   return `
-    <div class="bar">${zurueck}<h2>🔧 Physik-Labor</h2></div>
+    <div class="bar">${zurueck}<h2>🔧 Physik-Labor</h2><button class="ghost" data-a="laborGruppe" data-v="alle">${alleAuf ? 'Alle zuklappen' : 'Alle aufklappen'}</button></div>
+    ${meldung ? `<div class="panel neuhier"><b>${esc(meldung)}</b></div>` : ''}
     <div class="panel">
-      <p style="margin-top:0">Hier stellst du selbst ein, wie sich das Spiel anfühlt: Ball, Beine, Gegner. Schieb einen Regler und probier es gleich aus.
-        <b>Die Regler gelten nur beim Testen von hier aus</b> und in deinen eigenen Stufen im Freien Spiel. Karriere, Saison und Turnier bleiben, wie sie sind.</p>
+      <p style="margin-top:0">Hier stellst du selbst ein, wie sich das Spiel anfühlt: Ball, Beine, Gegner. Schieb einen Regler und probier es gleich aus (Knöpfe unten am Rand).
+        <b>Die Regler gelten nur beim Testen von hier aus</b> und in deinen eigenen Stufen im Freien Spiel und im Training. Karriere, Saison und Turnier bleiben, wie sie sind.</p>
       <label>Ausgangs-Stufe (für die Regler „Gegner und Hilfen“)</label>
       <div class="row">${Object.entries(DIFF).map(([k, d]) => `<button class="${stand.basis === k ? 'sel' : ''}" data-a="laborBasis" data-v="${k}">${d.name}</button>`).join('')}</div>
-      <label>Ausprobieren</label>
-      ${testen}
+      <p class="dim" style="margin:6px 0 0;font-size:13px">Wechselst du die Ausgangs-Stufe, springen die Regler der Gruppe „Gegner und Hilfen“ auf die Werte dieser Stufe. Was du selbst verstellt hast, bleibt.</p>
       <div class="row" style="margin-top:10px"><span class="dim grow" id="laborZahl">${n ? (n === 1 ? '1 Regler ist verstellt.' : n + ' Regler sind verstellt.') : 'Alle Regler stehen auf Standard.'}</span>
         <button data-a="laborAlles" ${n ? '' : 'disabled'}>↺ Alles auf Standard</button></div>
     </div>
     ${Object.keys(GRUPPEN).map(gruppe).join('')}
     <div class="panel labor"><h3>Meine Stufen</h3>
-      <p class="dim">Gefällt dir, was du eingestellt hast? Gib der Einstellung einen Namen. Sie erscheint dann im Freien Spiel bei „Schwierigkeit“ (höchstens ${STUFEN_MAX}).</p>
+      <p class="dim">Gefällt dir, was du eingestellt hast? Gib der Einstellung einen Namen. Sie erscheint dann im Freien Spiel und im Training bei „Schwierigkeit“ (höchstens ${STUFEN_MAX}).</p>
       <div class="row"><input type="text" id="laborName" maxlength="24" placeholder="Name, zum Beispiel: Papa mit Uhr" style="flex:1;min-width:180px">
         <button class="primary" data-a="laborMerken">💾 Als Stufe speichern</button></div>
       ${stufen || '<p class="dim" style="margin-bottom:0">Noch keine eigene Stufe gespeichert.</p>'}
-      ${stand.stufen.length ? '<div class="row" style="margin-top:10px"><button data-a="laborDatei">Meine Stufen als Datei sichern</button></div>' : ''}
+      <div class="row" style="margin-top:10px">${stand.stufen.length ? '<button data-a="laborDatei">Meine Stufen als Datei sichern</button>' : ''}
+        <button data-a="laborLaden">📂 Stufen aus einer Datei laden</button><input id="laborEin" type="file" accept=".json,application/json" hidden></div>
     </div>
-    <div class="panel"><label style="margin-top:0">Ausprobieren</label>${testen}</div>`;
+    <div class="panel labor-leiste"><label style="margin-top:0">Ausprobieren${n ? ` · ${n} Regler verstellt` : ''}</label>${testen}</div>`;
 }

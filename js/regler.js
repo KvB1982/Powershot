@@ -65,6 +65,8 @@ export const REGLER = [
     text: 'Wie weit deine Schläge neben dem Ziel landen. 0 % = der Ball landet genau dort, wohin du zielst.' },
   { id: 'meNet', gruppe: 'gegner', stufe: true, name: 'Deine Bälle ins Netz', art: 'mal', min: 0, max: 1.5, schritt: 0.05,
     text: 'Wie oft dein Ball im Netz hängen bleibt. 0 % = nie.' },
+  { id: 'uhrHilfe', gruppe: 'gegner', stufe: true, name: 'So viel helfen die Schwung-Hilfen', art: 'mal', min: 0, max: 1, schritt: 0.05,
+    text: 'Nur beim Schwingen (Uhr, Handy, Joy-Con): 100 % = die Hilfen aus der Gruppe „Schwingen“ gelten ganz (Leicht und Mittel). 50 % = nur zur Hälfte (Schwer), 25 % = Profi. 0 % = Schwingen zählt wie ein Knopfdruck.' },
   { id: 'clampIn', gruppe: 'gegner', stufe: true, name: 'Dein Ball bleibt seitlich im Feld', art: 'schalter',
     text: 'An = dein Ziel wird immer ein Stück ins Feld geschoben. Du schlägst dann selten seitlich ins Aus.' },
   { id: 'autoReturn', gruppe: 'gegner', stufe: true, name: 'Hilfs-Schlag', art: 'schalter',

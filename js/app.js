@@ -65,7 +65,7 @@ const settings = Object.assign({
   blick: 'tv',             // Blick auf den Platz im Match: 'tv' (wie im Fernsehen) oder 'nah' (dicht hinter dir)
   tempo: 'schnell',        // Spieltempo im Match: 'echt', 'schnell' oder 'turbo' (siehe TEMPO_MAL)
   schweif: 'aus',          // leuchtender Schweif hinter dem Ball: 'aus' oder 'an'
-  einlauf: 'an',           // Einlaufszene vor dem Match: 'an' (ganz), 'kurz' (nur Steckbriefe) oder 'aus'
+  einlauf: 'erst',         // Einlaufszene vor dem Match: 'erst' (ganz nur beim ersten Match in einem Stadion, sonst kurz), 'an' (immer ganz), 'kurz' (nur Steckbriefe) oder 'aus'
   rekorder: 'aus',         // Match-Rekorder: 'aus' oder 'an' (schreibt jedes Match mit, siehe js/rekorder.js)
 }, (() => { try { return JSON.parse(localStorage.getItem(SET_KEY)) || {}; } catch (e) { return {}; } })());
 // Welche Spielzüge hast du schon gelernt? { id: { t: im Training geschafft, m: im Match geschafft } }
@@ -80,6 +80,10 @@ const tempoMal = () => TEMPO_MAL[settings.tempo] || 1;
 // Früher gab es nur „Schiedsrichter spricht: Ja / Nein“ (settings.voice) – wer „Nein“ gewählt hatte, behält „Aus“.
 if (!['aufnahme', 'geraet', 'aus'].includes(settings.stimme)) settings.stimme = settings.voice === false ? 'aus' : 'aufnahme';
 const saveSettings = () => { try { localStorage.setItem(SET_KEY, JSON.stringify(settings)); } catch (e) { /* egal */ } };
+// Einlaufszene: Seit dem 5.12.2026 gibt es „Lang nur im neuen Stadion“ ('erst') – das ist jetzt der Standard.
+// Wer noch die alte Voreinstellung „Ganze Szene“ hat, wird einmal umgestellt (in den Einstellungen kann man „Immer ganze Szene“ wieder wählen).
+if (!settings.einlaufNeu) { if (settings.einlauf === 'an') settings.einlauf = 'erst'; settings.einlaufNeu = 1; saveSettings(); }
+if (!['erst', 'an', 'kurz', 'aus'].includes(settings.einlauf)) settings.einlauf = 'erst';
 
 const CONTROL_NAMES = { klassik: 'Klassik (Maus)', touch: 'Touch (iPad)', wisch: 'Wischen (iPad, neu)', profi: 'Profi (Tastatur)', controller: 'Controller / iPhone-Schläger' };
 const KAMERA_NAMES = { aus: 'Aus', seite: 'Nur links und rechts', voll: 'Auch vor und zurück' };
@@ -271,6 +275,11 @@ actions.neuImSpiel = () => {
     <div class="panel"><h3 style="margin-top:0">Gut zu wissen</h3>
       <p><b>Schwierigkeit:</b> ${Object.keys(STUFE_TEXT).map((k) => `<b>${D.DIFFICULTY[k].name}</b> – ${STUFE_TEXT[k]}`).join(' ')}</p>
       <p><b>Physik-Labor</b> (ganz unten im Hauptmenü): Für Tüftler. Mit Schiebereglern stellst du ein, wie schnell der Ball ist, wie hoch er springt, wie stark der Gegner ist – und probierst es gleich aus. Was dir gefällt, speicherst du als eigene Stufe für das Freie Spiel.</p>
+      <p><b>Einlaufen vor dem Match:</b> In einem neuen Stadion kommen die Spieler herein und schlagen sich ein, danach siehst du nur noch kurz die Steckbriefe. Antippen springt weiter. Ändern: Einstellungen → Match.</p>
+      <p><b>Schiedsrichter und Publikum:</b> Der Schiedsrichter sagt den Spielstand auf Englisch an wie im Fernsehen, die Linienrichter rufen „Out!“. Das Publikum reagiert auf den Punkt. Lautstärke, Deutsch oder ganz aus: Einstellungen → Ton.</p>
+      <p><b>Handy als Schläger:</b> Dein Handy kann der Schläger sein. Einstellungen → Steuerung → „Handy als Schläger verbinden“ zeigt einen QR-Code zum Abfotografieren.</p>
+      <p><b>Match-Rekorder:</b> Schreibt auf, was im Match passiert, wertet es aus und spielt es noch einmal ab. Zuerst aus. Einschalten: Einstellungen → Match-Rekorder.</p>
+      <p><b>Einstellungen:</b> Sie sind in Gruppen sortiert. Tippe auf eine Überschrift, um die Gruppe auf- oder zuzuklappen.</p>
       <p><b>Wer spielt?</b> Spielt ihr zu zweit an einem Gerät, legt für jeden ein Profil an (oben im Hauptmenü). Dann hat jeder seine eigene Karriere und seine eigene Steuerung.</p>
       <p><b>Pause:</b> Im Match oben rechts auf „II“ tippen. Daneben zeigt „?“ deine Steuerung als Spickzettel.</p></div>`);
 };
@@ -278,7 +287,7 @@ actions.neuImSpiel = () => {
 const STUFE_TEXT = {
   leicht: 'Deine Bälle bleiben im Feld. Schlägst du einmal nicht, kommt ein schwacher Hilfs-Schlag – dann greift der Gegner aber an.',
   mittel: 'Du musst jeden Ball selbst schlagen. Wer nur in die Mitte spielt, wird angegriffen – also zielen!',
-  schwer: 'Deine Bälle können ins Aus gehen, der Gegner macht wenig Fehler und greift oft an.',
+  schwer: 'Deine Bälle können ins Aus gehen, der Gegner macht wenig Fehler und greift oft an. Beim Schwingen (Uhr, Handy) helfen die Schwung-Hilfen nur noch halb.',
   profi: 'Wie Schwer, aber ohne die Anzeige, wo der Ball landet.',
 };
 
@@ -425,11 +434,28 @@ function enterMenu() {
 // Einstellungen und Hilfe
 // ---------------------------------------------------------------
 let settingsBack = 'home';
+// Die Einstellungen sind in Gruppen sortiert, die man auf- und zuklappt (Review vom 28.11.2026: Die Seite war über drei Bildschirme lang).
+// Welche Gruppen offen sind, merkt sich das Spiel, bis man es schließt.
+const setOffen = { steuerung: true, match: true };
+actions.setGruppe = (id) => {
+  if (id === 'alle') { const zu = SET_GRUPPEN.some((g) => !setOffen[g]); for (const g of SET_GRUPPEN) setOffen[g] = zu; }
+  else setOffen[id] = !setOffen[id];
+  keepScroll(() => actions.settings());
+};
+const SET_GRUPPEN = ['steuerung', 'match', 'ton', 'bild', 'gelaende', 'rekorder'];
+function setGruppe(id, titel, kurz, inhalt) {
+  const auf = !!setOffen[id];
+  return `<div class="panel setg ${auf ? 'auf' : ''}">
+    <button class="setg-kopf" data-a="setGruppe" data-v="${id}" aria-expanded="${auf}"><b>${titel}</b><span class="dim">${kurz}</span><i>${auf ? '▾' : '▸'}</i></button>
+    ${auf ? `<div class="setg-in">${inhalt}</div>` : ''}</div>`;
+}
 actions.settings = (v) => {
   if (v) settingsBack = v;
+  const S = settings, DN = (k) => D.DIFFICULTY[k] ? D.DIFFICULTY[k].name : k;
+  const alleAuf = SET_GRUPPEN.every((g) => setOffen[g]);
   show(`
-    <div class="bar">${back(settingsBack)}<h2>Einstellungen</h2></div>
-    <div class="panel">
+    <div class="bar">${back(settingsBack)}<h2>Einstellungen</h2><button class="ghost" data-a="setGruppe" data-v="alle">${alleAuf ? 'Alle zuklappen' : 'Alle aufklappen'}</button></div>
+    ${setGruppe('steuerung', '🎮 Steuerung', esc(CONTROL_NAMES[S.control]) + (S.kamera !== 'aus' ? ' · Kamera' : ''), `
       ${optionRow('Steuerung', 'control', CONTROL_NAMES)}
       ${settings.control === 'wisch' ? `<p class="dim" style="margin:6px 0 0;font-size:13px">👆 <b>Wischen:</b> Du schlägst nur mit einem Wisch.
         <b>Wann</b> du wischst, bestimmt die Richtung: früh = cross (quer über den Platz), spät = longline (die Linie entlang). Die Ziellinie auf dem Platz wandert mit – bei der Vorhand von links nach rechts, bei der Rückhand von rechts nach links.
@@ -445,6 +471,8 @@ actions.settings = (v) => {
         <button data-a="schlaeger">📱 Dieses Gerät als Schläger für ein anderes benutzen</button></div>` : ''}
       <label>Laufen mit der Kamera</label><div class="row">
         <button data-a="kamera" data-v="settings">📷 ${settings.kamera === 'aus' ? 'Aus – einrichten …' : KAMERA_NAMES[settings.kamera] + (kameraLauf.bereit ? ' · eingemessen' : ' · noch einmessen!')}</button></div>
+      `)}
+    ${setGruppe('match', '🎾 Match', `${DN(S.difficulty)} · ${D.LENGTHS[S.length] ? D.LENGTHS[S.length].name : ''} · Laufhilfe ${S.assist === 'voll' ? 'voll' : S.assist === 'aus' ? 'aus' : 'seitlich'}`, `
       ${optionRow('Laufhilfe', 'assist', ASSIST_NAMES)}
       ${optionRow('Schwierigkeit', 'difficulty', Object.fromEntries(Object.entries(D.DIFFICULTY).map(([k, d]) => [k, d.name])))}
       <p class="dim" style="margin:6px 0 0;font-size:13px"><b>${D.DIFFICULTY[settings.difficulty].name}:</b> ${STUFE_TEXT[settings.difficulty]}</p>
@@ -452,8 +480,15 @@ actions.settings = (v) => {
       ${optionRow('Taktische Spielzüge', 'spielzuege', { aus: 'Aus', an: 'An' })}
       <p class="dim" style="margin:6px 0 0;font-size:13px">Mit „An“ zählen im Match die Spielzüge, die du im Training gelernt hast (${SZ.gelerntAnzahl(zugSpeicher)} von ${SZ.ZUG_IDS.length}).
         Ein richtig gespielter Spielzug setzt den Gegner unter Druck. Auch der Computer spielt dann seine Lieblings-Spielzüge.</p>
-    </div>
-    <div class="panel">
+${optionRow('Spieltempo', 'tempo', { echt: 'Echt', schnell: 'Schnell', turbo: 'Turbo' })}
+      <p class="dim" style="margin:6px 0 0;font-size:13px">Wie schnell die Zeit im Match läuft. „Schnell“ spielt alles 10 % flotter ab (Ball und Spieler zusammen),
+        „Turbo“ 22 %. Je schneller, desto weniger Zeit hast du zum Schlagen.</p>
+      ${optionRow('Einlaufen vor dem Match', 'einlauf', { erst: 'Lang nur im neuen Stadion', an: 'Immer ganze Szene', kurz: 'Nur Steckbriefe', aus: 'Aus' })}
+      <p class="dim" style="margin:6px 0 0;font-size:13px">Vor dem Match kommen die Spieler auf den Platz, spielen sich kurz ein und werden mit einem Steckbrief vorgestellt.
+        „Lang nur im neuen Stadion“: Die ganze Szene siehst du beim ersten Match in einem Stadion, danach nur noch die Steckbriefe.
+        Ein Tipp auf den Bildschirm springt zum nächsten Teil, „Überspringen“ gleich zum Match.</p>
+      `)}
+    ${setGruppe('ton', '🔊 Ton und Stimmen', S.sound ? `An · Schiedsrichter ${S.stimme === 'aufnahme' ? 'Englisch' : S.stimme === 'geraet' ? 'Deutsch' : 'aus'}` : 'Aus', `
       ${optionRow('Ton', 'sound', { true: 'An', false: 'Aus' })}
       ${optionRow('Lautstärke', 'volume', { 0.4: 'Leise', 0.8: 'Normal', 1.2: 'Laut' })}
       ${optionRow('Publikum und Umgebung', 'umgebung', { 1: 'Normal', 0.5: 'Leise', 0: 'Aus' })}
@@ -465,32 +500,30 @@ actions.settings = (v) => {
       ${optionRow('Schiedsrichter über Lautsprecher', 'durchsage', { an: 'An (wie im Stadion)', aus: 'Aus (Stimme pur)' })}
       <p class="dim" style="margin:6px 0 0;font-size:13px">„An“: Der Schiedsrichter klingt wie durch ein Mikrofon – im großen Stadion mit Echo, in der Halle mit Hall.
         Gilt nur für die aufgenommenen Stimmen. Die Linienrichter rufen ohne Mikrofon.</p>
+      `)}
+    ${setGruppe('bild', '🖼️ Bild und Kamera', `${S.quality === 'hoch' ? 'Schön' : 'Schnell'} · Blick ${S.blick === 'tv' ? 'wie im Fernsehen' : 'nah'}`, `
       ${optionRow('Grafik', 'quality', { hoch: 'Schön', niedrig: 'Schnell (ältere Geräte)' })}
       ${optionRow('Bildschärfe', 'schaerfe', { auto: 'Automatisch', fest: 'Immer voll' })}
       <p class="dim" style="margin:6px 0 0;font-size:13px">„Automatisch“: Wenn das Bild ruckelt (zum Beispiel auf einem großen Turniergelände), malt das Spiel
         etwas weniger scharf und läuft dafür flüssig. Läuft es wieder gut, wird es von selbst wieder schärfer.</p>
+      ${optionRow('Spielerfiguren', 'figures', { echt: 'Realistisch', einfach: 'Einfach' })}
+      ${optionRow('Blick auf den Platz', 'blick', { tv: 'Wie im Fernsehen', nah: 'Nah am Spieler' })}
+      <p class="dim" style="margin:6px 0 0;font-size:13px">Der Platz hat immer die echten Maße (23,77 m lang). „Wie im Fernsehen“ schaut von weit hinten und oben –
+        beide Spieler sehen ähnlich groß aus. „Nah am Spieler“ ist der alte Blick: du bist groß, der Gegner klein.</p>
+${optionRow('Schweif am Ball', 'schweif', { aus: 'Aus', an: 'An' })}
+      `)}
+    ${setGruppe('gelaende', '🏟️ Turniergelände', S.gelaende === 'reit' ? 'Wie im Reitturnier' : 'Mit freier Kamera', `
       ${optionRow('Steuerung auf dem Turniergelände', 'gelaende', { reit: 'Wie im Reitturnier', frei: 'Mit freier Kamera' })}
       <p class="dim" style="margin:6px 0 0;font-size:13px">„Wie im Reitturnier“: Ein Finger läuft immer, zwei Finger drehen, neigen und zoomen die Kamera, die Kamera bleibt bei deiner Figur.
         „Mit freier Kamera“: Zusätzlich schiebst du die Ansicht mit drei Fingern frei über das Gelände.</p>
-      ${optionRow('Spielerfiguren', 'figures', { echt: 'Realistisch', einfach: 'Einfach' })}
-      ${optionRow('Blick auf den Platz', 'blick', { tv: 'Wie im Fernsehen', nah: 'Nah am Spieler' })}
-      ${optionRow('Einlaufen vor dem Match', 'einlauf', { an: 'Ganze Szene', kurz: 'Nur Steckbriefe', aus: 'Aus' })}
-      <p class="dim" style="margin:6px 0 0;font-size:13px">Vor jedem Match kommen die Spieler auf den Platz, spielen sich kurz ein und werden mit einem Steckbrief vorgestellt.
-        Ein Tipp auf den Bildschirm springt zum nächsten Teil, „Überspringen“ gleich zum Match.</p>
-      ${optionRow('Schweif am Ball', 'schweif', { aus: 'Aus', an: 'An' })}
-      ${optionRow('Spieltempo', 'tempo', { echt: 'Echt', schnell: 'Schnell', turbo: 'Turbo' })}
-      <p class="dim" style="margin:6px 0 0;font-size:13px">Wie schnell die Zeit im Match läuft. „Schnell“ spielt alles 10 % flotter ab (Ball und Spieler zusammen),
-        „Turbo“ 22 %. Je schneller, desto weniger Zeit hast du zum Schlagen.</p>
-      <p class="dim" style="margin:6px 0 0;font-size:13px">Der Platz hat immer die echten Maße (23,77 m lang). „Wie im Fernsehen“ schaut von weit hinten und oben –
-        beide Spieler sehen ähnlich groß aus. „Nah am Spieler“ ist der alte Blick: du bist groß, der Gegner klein.</p>
-    </div>
-    <div class="panel">
+      `)}
+    ${setGruppe('rekorder', '📼 Match-Rekorder', S.rekorder === 'an' ? 'An ⏺' : 'Aus', `
       ${optionRow('Match-Rekorder', 'rekorder', { aus: 'Aus', an: 'An ⏺' })}
       <p class="dim" style="margin:6px 0 0;font-size:13px">Mit „An“ schreibt das Spiel bei jedem Match und Training mit, was passiert: jede Eingabe, jeden Schlag,
         jeden verpassten Ball und jeden Punkt (keine Bilder, nur Zahlen). Damit lässt sich prüfen, wie gut Steuerung und Schwierigkeit passen.
         Die letzten ${RS.HOECHSTENS} Aufnahmen bleiben auf diesem Gerät.</p>
       <div class="row" style="margin-top:8px"><button data-a="rekorder">📼 Aufnahmen ansehen, auswerten und sichern</button></div>
-    </div>
+`)}
     ${window.__powershotVersion ? `<p class="dim" style="font-size:12px">App-Version ${esc(window.__powershotVersion)} – iPad, iPhone und Uhr sollten dieselbe Nummer haben.</p>` : ''}
     <p class="dim">Auf „Leicht“ bleiben deine Bälle immer im Feld, und du schlägst auch ohne Eingabe zurück.
     Auf „Schwer“ und „Profi“ kannst du ins Aus und ins Netz schlagen.</p>`);
@@ -520,7 +553,7 @@ actions.set = (v, el) => {
   controls.laufhilfe = settings.assist;
   if (key === 'assist' && match) match.cfg.assist = settings.assist;
   if (el && el.dataset.nach === 'rekorder') return actions.rekorder();
-  actions.settings();
+  keepScroll(() => actions.settings());
 };
 
 // ---------------------------------------------------------------
@@ -919,8 +952,32 @@ actions.freeStart = () => {
 // ---------------------------------------------------------------
 let labor = LB.laden(D.DIFFICULTY);
 const laborSichern = () => LB.sichern(labor);
-actions.labor = () => { labor = LB.laden(D.DIFFICULTY); show(LB.laborHtml(labor, D.DIFFICULTY, back())); };
-const laborNeu = () => { laborSichern(); keepScroll(() => show(LB.laborHtml(labor, D.DIFFICULTY, back()))); };
+const laborOffen = { tempo: true };       // welche Gruppen aufgeklappt sind (am Anfang nur die erste – die Seite war sonst sechs Bildschirme lang)
+let laborScroll = 0;                      // wo man auf der Seite war, bevor ein Test begann
+function laborSeite(meldung) {
+  show(LB.laborHtml(labor, D.DIFFICULTY, back(), laborOffen, meldung || ''));
+  const d = $('#laborEin');               // „Stufen aus einer Datei laden“
+  if (d) d.addEventListener('change', () => {
+    const f = d.files && d.files[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      const n = LB.stufenEinlesen(labor, String(r.result), D.DIFFICULTY);
+      if (n > 0) laborSichern();
+      laborSeite(n < 0 ? 'Das ist keine Datei mit Powershot-Stufen. Es wurde nichts geändert.' : n === 0 ? 'In der Datei war keine Stufe, die passt (oder es ist kein Platz mehr).' : n === 1 ? '1 Stufe geladen.' : n + ' Stufen geladen.');
+      screen.scrollTop = screen.scrollHeight;
+    };
+    r.readAsText(f);
+  });
+}
+actions.labor = (m) => { labor = LB.laden(D.DIFFICULTY); for (const id of Object.keys(labor.werte)) { const r = RG.regler(id); if (r) laborOffen[r.gruppe] = true; } laborSeite(typeof m === 'string' ? m : ''); };
+const laborNeu = () => { laborSichern(); keepScroll(() => laborSeite()); };
+actions.laborGruppe = (g) => {
+  if (g === 'alle') { const zu = Object.keys(RG.GRUPPEN).some((k) => !laborOffen[k]); for (const k of Object.keys(RG.GRUPPEN)) laborOffen[k] = zu; }
+  else laborOffen[g] = !laborOffen[g];
+  keepScroll(() => laborSeite());
+};
+actions.laborLaden = () => { const d = $('#laborEin'); if (d) d.click(); };
 // Eine Zeile nach dem Schieben auffrischen, ohne die ganze Seite neu zu bauen (sonst rutscht der Regler unter dem Finger weg)
 function laborZeile(id) {
   const r = RG.regler(id), w = LB.wert(labor, r, D.DIFFICULTY), std = RG.standardVon(r, D.DIFFICULTY[labor.basis]);
@@ -974,15 +1031,17 @@ actions.laborDatei = async () => {
 // Ausprobieren: ein kurzes Match, die Ballmaschine oder Aufschläge – mit genau den Reglern von jetzt
 actions.laborTest = (art) => {
   laborSichern();
+  laborScroll = screen.scrollTop;
+  const zurueck = () => { actions.labor(); screen.scrollTop = laborScroll; };      // nach dem Test wieder an dieselbe Stelle der Seite
   const me = getPlayer(free.me === 'me' && !career ? 'zverev' : free.me);
   const einstellung = { basis: labor.basis, werte: { ...labor.werte } };
   const def = D.tournamentById(free.venue);
   if (art === 'match') {
     const opp = free.opp === 'zufall' ? pick(D.PLAYERS.slice(0, 20).filter((p) => p.id !== me.id)) : getPlayer(free.opp);
-    return startMatch({ me, opp, def, title: '🔧 Physik-Labor: Test-Match', length: 'kurz', ohneEinlauf: true, labor: einstellung, revanche: true, onEnd: () => actions.labor() });
+    return startMatch({ me, opp, def, title: '🔧 Physik-Labor: Test-Match', length: 'kurz', ohneEinlauf: true, labor: einstellung, revanche: true, onEnd: zurueck });
   }
   const trainer = { ...D.PLAYERS[59], name: 'Trainer', short: 'Trainer' };
-  startMatch({ me, opp: trainer, def, mode: art, title: '🔧 Physik-Labor: Test', labor: einstellung, onEnd: () => actions.labor() });
+  startMatch({ me, opp: trainer, def, mode: art, title: '🔧 Physik-Labor: Test', labor: einstellung, onEnd: zurueck });
 };
 // Freies Spiel: normale Stufe oder eine eigene Stufe aus dem Labor wählen
 actions.freeStufe = (v) => {
@@ -996,6 +1055,8 @@ actions.freeStufe = (v) => {
 // ---------------------------------------------------------------
 actions.training = (v) => {
   const fromCareer = v === 'career';
+  labor = LB.laden(D.DIFFICULTY);
+  const eigene = fromCareer ? null : LB.stufeVon(labor, free.stufe);      // eigene Stufe aus dem Physik-Labor (dieselbe Wahl wie im Freien Spiel)
   show(`
     <div class="bar">${back(fromCareer ? 'career' : 'home')}<h2>Training</h2></div>
     ${fromCareer ? `<p class="dim">Noch ${career.trainingLeft} Trainingseinheiten vor dem nächsten Turnier. Training bringt Erfahrung.</p>` : ''}
@@ -1003,8 +1064,14 @@ actions.training = (v) => {
       <button class="big" data-a="train" data-v="ballmaschine${fromCareer ? ':c' : ''}">Ballmaschine <small>20 Bälle – triff die Zielfelder</small></button>
       <button class="big" data-a="train" data-v="aufschlag${fromCareer ? ':c' : ''}">Aufschlag <small>12 Aufschläge auf die Zielfelder</small></button>
       ${fromCareer ? '' : `<button class="big" data-a="spielzuege">Spielzüge lernen <small>${SZ.gelerntAnzahl(zugSpeicher)} von ${SZ.ZUG_IDS.length} gelernt · Schritt für Schritt mit Zielfeld</small></button>`}
-    </div>`);
+    </div>
+    ${!fromCareer && labor.stufen.length ? `<div class="panel"><h3 style="margin-top:0">Regler: ${eigene ? '⭐ ' + esc(eigene.name) : 'Normal'}</h3><div class="row">
+      <button class="${eigene ? '' : 'sel'}" data-a="trainStufe" data-v="">Normal</button>
+      ${labor.stufen.map((e) => `<button class="${eigene && eigene.id === e.id ? 'sel' : ''}" data-a="trainStufe" data-v="${e.id}">⭐ ${esc(e.name)}</button>`).join('')}</div>
+      <p class="dim" style="margin:8px 0 0;font-size:13px">Deine eigenen Stufen aus dem Physik-Labor gelten auch für Ballmaschine und Aufschlag-Training – wenn du magst. Im Training der Karriere bleibt alles normal.</p></div>` : ''}`);
 };
+
+actions.trainStufe = (id) => { free.stufe = id || null; keepScroll(() => actions.training()); };
 
 // ---------------------------------------------------------------
 // Spielzug-Buch: alle taktischen Spielzüge ansehen, üben und lernen (siehe js/spielzuege.js)
@@ -1066,8 +1133,10 @@ actions.train = (v) => {
   const inCareer = c === 'c' && career;
   const me = inCareer ? CA.mePlayer(career) : getPlayer(free.me === 'me' && !career ? 'zverev' : free.me);
   const trainer = { ...D.PLAYERS[59], name: 'Trainer', short: 'Trainer' };
+  const eigene = inCareer ? null : LB.stufeVon(LB.laden(D.DIFFICULTY), free.stufe);       // im freien Training darf eine eigene Stufe aus dem Labor gelten
   startMatch({
-    me, opp: trainer, def: D.tournamentById(inCareer ? CA.nextTournament(career).id : free.venue), mode, title: 'Training',
+    me, opp: trainer, def: D.tournamentById(inCareer ? CA.nextTournament(career).id : free.venue), mode, title: 'Training' + (eigene ? ' · ⭐ ' + eigene.name : ''),
+    labor: eigene ? { basis: eigene.basis, werte: { ...eigene.werte }, name: eigene.name } : null,
     onEnd: (res) => {
       if (inCareer && !res.aborted) {
         career.trainingLeft = Math.max(0, career.trainingLeft - 1);
@@ -1257,6 +1326,12 @@ actions.anlageZu = () => { if (anlageAuf || anlageListe) { anlageAuf = null; anl
 // Die Kamera-Knöpfe rechts, genau wie auf dem Pferdehof im Reitturnier: drehen, zoomen, neigen (solange gedrückt)
 const KAM_KNOEPFE = [['links', '⟲', 'Kamera nach links drehen'], ['rechts', '⟳', 'Kamera nach rechts drehen'], ['nah', '＋', 'näher'], ['fern', '－', 'weiter weg'],
   ['hoch', '▲', 'Kamera höher, mehr von oben'], ['flach', '▼', 'Kamera flacher, mehr von der Seite']];
+// Am Turniertag: Gibt es diesen Ort bei so einem kleinen Turnier noch nicht (Kraftraum, Physio …)? Dann bekommt er ein Schloss – in der Liste und auf dem Lageplan.
+function ortZu(o) { if (!anlageTag || o.info || o.id === 'court' || o.id === 'hotel') return false; const hier = TA.AUFGABEN_IDS.filter((id) => TA.AUFGABEN[id].ort === o.id); return hier.length > 0 && !hier.some((id) => TA.gibtEs(id, anlageTag.def)); }
+// Die Kamera-Knöpfe rechts kann man mit 🎥 einklappen (dann bleibt nur dieser eine Knopf) – gemerkt in powershot.kamknoepfe.v1
+const KAM_KEY = 'powershot.kamknoepfe.v1';
+let kamZu = (() => { try { return localStorage.getItem(KAM_KEY) === 'zu'; } catch (e) { return false; } })();
+const kamHtml = (kam, aus) => `<div class="kam${kamZu ? ' zu' : ''}"><button data-kam="klapp" class="klapp" title="Kamera-Knöpfe ein- oder ausklappen" aria-label="Kamera-Knöpfe ein- oder ausklappen">${kamZu ? '🎥' : '🎥 ✕'}</button>${kam.map(([k, z, t]) => `<button data-kam="${k}"${aus(k) ? ' class="aus"' : ''} title="${t}" aria-label="${t}">${z}</button>`).join('')}</div>`;
 actions.anlagePanel = () => actions.anlageZu();      // (alter Name, falls ihn noch jemand ruft)
 function anlageZeigen() {
   if (hotelWeg || (anlageTag && anlageTag.abend)) return hotelZeigen();      // Fahrt oder Fußweg ins Hotel: eigenes Fenster (weiter unten)
@@ -1298,7 +1373,7 @@ function anlageZeigen() {
     if (anlageListe && !anlageTag) listeHtml = unten;      // die Liste „Gelände wechseln“ merken (weiter unten wird „unten“ vielleicht vom Ort überschrieben)
     const hab = stempelVon(G), infos = A.orte.filter((o) => o.info);
     // Am Turniertag: Orte, die es bei so kleinen Turnieren noch nicht gibt (Kraftraum, Physio …), bekommen ein Schloss
-    const zu = (o) => { if (!anlageTag || o.info || o.id === 'court' || o.id === 'hotel') return false; const hier = TA.AUFGABEN_IDS.filter((id) => TA.AUFGABEN[id].ort === o.id); return hier.length > 0 && !hier.some((id) => TA.gibtEs(id, anlageTag.def)); };
+    const zu = ortZu;
     const knopf = (o) => (zu(o) ? `<button class="zu" data-a="anlageGeh" data-v="${o.id}" title="Das gibt es erst bei größeren Turnieren">🔒 ${esc(o.name)}</button>`
       : `<button data-a="anlageGeh" data-v="${o.id}">${o.info ? (hab.includes(o.name) ? '✅ ' : 'ℹ️ ') : ''}${esc(o.name)}</button>`);
     wohin = `<div class="wohin"><span class="dim">Hinlaufen:</span> ${A.orte.filter((o) => !o.info && o.id !== 'hotel').map(knopf).join('')}${infos.map(knopf).join('')}</div>
@@ -1359,7 +1434,7 @@ function anlageZeigen() {
     ${wohin ? chip('wohin', '🧭 Hinlaufen') : ''}
     ${chip('hilfe', '❓ Hilfe')}</div>`;
   anlageEl.innerHTML = `<div class="oben"><button class="ghost" data-a="anlageEnde">‹ Zurück</button>${zeit}</div>
-    <div class="kam">${kam.map(([k, z, t]) => `<button data-kam="${k}"${(k === 'schilder' && !game.anlage.schilderAn) || (k === 'figur' && !game.anlage.frei) ? ' class="aus"' : ''} title="${t}" aria-label="${t}">${z}</button>`).join('')}</div>
+    ${kamHtml(kam, (k) => (k === 'schilder' && !game.anlage.schilderAn) || (k === 'figur' && !game.anlage.frei))}
     ${kasten ? `<div class="panel${muss ? ' muss' : ''}">${muss ? '' : '<button class="klappe" data-a="anlageZu" title="Kasten schließen" aria-label="Kasten schließen">✕</button>'}${kasten}</div>` : ''}${leiste}`;
   anlageEl.classList.add('on');
 }
@@ -1372,7 +1447,8 @@ anlageEl.addEventListener('pointerdown', (e) => {
   const b = e.target.closest('[data-kam]');
   if (!b) return;
   e.preventDefault();
-  if (b.dataset.kam === 'zeit' || b.dataset.kam === 'wetter') stimmungWeiter(b.dataset.kam);
+  if (b.dataset.kam === 'klapp') { kamZu = !kamZu; try { localStorage.setItem(KAM_KEY, kamZu ? 'zu' : 'auf'); } catch (err) { /* dann eben ohne Merken */ } b.parentNode.classList.toggle('zu', kamZu); b.textContent = kamZu ? '🎥' : '🎥 ✕'; }
+  else if (b.dataset.kam === 'zeit' || b.dataset.kam === 'wetter') stimmungWeiter(b.dataset.kam);
   else if (b.dataset.kam === 'foto') fotoStart();
   else if (b.dataset.kam === 'karte') game.anlage.uebersicht();
   else if (b.dataset.kam === 'figur') game.anlage.zurFigur();
@@ -1404,6 +1480,7 @@ function stimmungWeiter(was) {
 
 // ---- Radar und Lageplan (gelaendekarte.js, Idee aus Police Quest). Ein Tipp auf einen Ort im Plan = die Figur läuft hin.
 const gKarte = new GelaendeKarte((ort) => { game.anlage.geheZu(ort.id); });
+gKarte.gesperrt = ortZu;
 
 // ---- Fotomodus (Idee aus dem Reitturnier): Knöpfe und Schilder verschwinden, die Kamera dreht man wie immer, 📸 speichert das Bild.
 let fotoAn = false, fotoRahmen = true, fotoSchilder = true;
@@ -1738,7 +1815,7 @@ function hotelZeigen() {
     }
   }
   anlageEl.innerHTML = `<div class="oben"><button class="ghost" data-a="anlageEnde">‹ Zurück</button>${zeit}</div>
-    <div class="kam">${kam.map(([k, z, t]) => `<button data-kam="${k}"${k === 'schilder' && !A.schilderAn ? ' class="aus"' : ''} title="${t}" aria-label="${t}">${z}</button>`).join('')}</div>
+    ${kamHtml(kam, (k) => k === 'schilder' && !A.schilderAn)}
     <div class="panel">${unten}</div>`;
   anlageEl.classList.add('on');
 }
@@ -1934,6 +2011,9 @@ const COUNTRIES = ['GER', 'AUT', 'SUI', 'ITA', 'ESP', 'FRA', 'GBR', 'USA', 'AUS'
 const draft = { name: '', country: 'GER', hand: 1, skin: SKINS[0], hair: HAIRS[1], shirt: SHIRTS[1], shorts: 0xffffff, head: 'cap', model: 'e', pattern: 0, trim: 0x1a2a4a };
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 let careerTab = 'start';
+const REITER_EINFACH = ['start', 'shop', 'skills', 'rangliste'], REITER_KEY = 'powershot.karrierereiter.v1';
+function karriereEinfach() { try { return localStorage.getItem(REITER_KEY) === 'einfach'; } catch (e) { return false; } }
+actions.careerAnsicht = () => { try { localStorage.setItem(REITER_KEY, karriereEinfach() ? 'alle' : 'einfach'); } catch (e) { /* ohne Speicher bleibt es bei allen Reitern */ } renderCareer(); };
 let ranglisteTab = 'welt';
 
 actions.career = (v) => {
@@ -2024,6 +2104,11 @@ function angebotKarte(a) {
 // Saison-Planer: das ganze Jahr nach Monaten, dein Turnierplan, Kosten und Bedarf (Rechnung in planer.js)
 // ---------------------------------------------------------------
 let planWoche = null;        // diese Woche ist im Planer gerade aufgeklappt
+let planMonate = null;       // diese Monate sind im Planer aufgeklappt (null = von selbst: dieser Monat und der nächste)
+function planOffen(c) {
+  if (!planMonate) { const m = KA.monatVon(c.season, c.week); planMonate = new Set([m, m + 1]); }
+  return planMonate;
+}
 function planerHtml(c) {
   const V = PL.vorschau(c), rk = CA.myRank(c);
   const done = Object.fromEntries(c.history.filter((h) => h.season === c.season && h.w != null).map((h) => [h.w, h]));
@@ -2057,14 +2142,17 @@ function planerHtml(c) {
       <p class="dim klein">${Object.values(PL.AUTO).map((A) => `${A.bild} ${A.name}: ${A.text}`).join(' ')} Der Trainer rechnet mit deinem Platz von heute (${rk}). Wenn du kletterst, lohnt sich ein neuer Blick.</p></div></div>`;
   // Die Wochen, nach Monaten getrennt
   let letzter = -1;
+  const offen = planOffen(c), alleMonate = [...new Set(KA.WOCHEN.map((w) => KA.monatVon(c.season, w.nr)))];
+  const alleAuf = alleMonate.every((m) => offen.has(m));
   const reihen = KA.WOCHEN.map((w) => {
     const mo = KA.monatVon(c.season, w.nr), P = KA.phaseVon(w.nr), z = zeile[w.nr], h = done[w.nr], g = w.gross ? D.tournamentById(w.gross) : null;
     let out = '';
     if (mo !== letzter) {
       letzter = mo;
       const m = monat[mo];
-      out += `<tr class="monat"><td colspan="5"><b>${KA.MONATE[mo]}</b>${m ? ` <span class="klein">· ${m.turniere} ${m.turniere === 1 ? 'Turnier' : 'Turniere'} · Kosten ${money(m.kosten)} · sicher ${money(m.sicher)} · Konto am Monatsende mindestens ${geld(m.konto)}</span>` : ' <span class="dim klein">· vorbei</span>'}</td></tr>`;
+      out += `<tr class="monat" data-a="planMonat" data-v="${mo}"><td colspan="5">${offen.has(mo) ? '▾' : '▸'} <b>${KA.MONATE[mo]}</b>${m ? ` <span class="klein">· ${m.turniere} ${m.turniere === 1 ? 'Turnier' : 'Turniere'} · Kosten ${money(m.kosten)} · sicher ${money(m.sicher)} · Konto am Monatsende mindestens ${geld(m.konto)}</span>` : ' <span class="dim klein">· vorbei</span>'}</td></tr>`;
     }
+    if (!offen.has(mo)) return out;        // Monat zugeklappt: nur die Überschrift zeigen
     const kleine = KT.KLEINE_TURNIERE.filter((t) => t.woche === w.nr);
     let was = g ? `<b>${esc(g.name)}</b> ${catTag(g)}` : w.zweite ? `<span class="dim">${esc(D.tournamentById(w.zweite).name)} · 2. Woche</span>` : w.off ? '<span class="dim">Off-Season</span>' : '';
     const stufen = [...new Set(kleine.map((t) => t.cat))].reverse();
@@ -2095,12 +2183,22 @@ function planerHtml(c) {
     }
     return out;
   }).join('');
-  return `${kopf}<div class="panel" style="overflow-x:auto"><table class="planer"><tr><th>Woche</th><th>Turniere der Woche</th><th>Dein Plan</th><th class="num">Kosten / sicher</th><th class="num">Konto mind.</th></tr>${reihen}</table>
+  return `${kopf}<div class="panel" style="overflow-x:auto"><div class="row"><span class="dim klein">Tippe auf einen Monat, um ihn auf- oder zuzuklappen.</span>
+      <button class="ghost" data-a="planMonat" data-v="alle">${alleAuf ? '▸ Alle Monate zuklappen' : '▾ Alle Monate aufklappen'}</button></div><table class="planer"><tr><th>Woche</th><th>Turniere der Woche</th><th>Dein Plan</th><th class="num">Kosten / sicher</th><th class="num">Konto mind.</th></tr>${reihen}</table>
     <p class="dim klein">KW = Woche des Tennisjahres (KW 1 beginnt am ersten Montag im Januar). Der farbige Rand zeigt die Phase der Saison. „Konto mind.“ = so viel Geld hast du nach dieser Woche mindestens,
       wenn du nach Plan spielst und überall in der ersten Runde verlierst. Der Plan verpflichtet dich zu nichts: Jede Woche entscheidest du in der Übersicht neu.
       Der Kalender ist der echte ATP-Kalender 2026; die Wochen der Challenger und ITF-Turniere stimmen nur ungefähr. Alle Geldbeträge sind geschätzt.</p></div>`;
 }
-actions.planAuf = (v) => { planWoche = planWoche === +v ? null : +v; keepScroll(renderCareer); const el = document.getElementById('kw' + v); if (el && planWoche != null) el.scrollIntoView({ block: 'center' }); };
+actions.planMonat = (v) => {
+  const c = career; if (!c) return;
+  const offen = planOffen(c);
+  if (v === 'alle') {
+    const alle = [...new Set(KA.WOCHEN.map((w) => KA.monatVon(c.season, w.nr)))];
+    if (alle.every((m) => offen.has(m))) offen.clear(); else alle.forEach((m) => offen.add(m));
+  } else if (offen.has(+v)) offen.delete(+v); else offen.add(+v);
+  keepScroll(renderCareer);
+};
+actions.planAuf = (v) => { const cc = career; if (cc) planOffen(cc).add(KA.monatVon(cc.season, +v)); planWoche = planWoche === +v ? null : +v; keepScroll(renderCareer); const el = document.getElementById('kw' + v); if (el && planWoche != null) el.scrollIntoView({ block: 'center' }); };
 actions.planSetzen = (v) => { const [w, wahl] = String(v).split(':'); PL.setzen(career, +w, wahl || null); planWoche = null; keepScroll(renderCareer); };
 actions.planAuto = (v) => { PL.autoPlan(career, v); keepScroll(renderCareer); };
 let planLeerArmed = false;
@@ -2376,8 +2474,11 @@ function renderCareer() {
           const bed = w.siege ? `nach ${w.siege} gewonnenen Matches` : w.titel ? 'nach deinem ersten Titel' : w.platz ? `ab Platz ${w.platz}` : '';
           return `<tr class="${da ? '' : 'dim'}"><td>${da ? '✓' : '🔒'} <b>${g.name}</b><br><small>${da ? g.text : 'Kommt ' + bed}</small></td><td class="num">${money(g.geld)}</td></tr>`; }).join('')}</table></div>`;
   }
+  // Einfache Ansicht (freiwillig): zeigt nur die vier wichtigsten Reiter. Es fällt nichts weg – „Alle Reiter“ holt alles zurück.
+  const einfach = karriereEinfach();
+  const zeig = einfach ? tabs.filter(([k]) => REITER_EINFACH.includes(k) || k === careerTab) : tabs;
   show(`<div class="bar">${back()}<h2>${flag(c.country)} ${esc(c.name)}</h2><button class="ghost" data-a="careerDelete">Karriere löschen</button></div>
-    <div class="tabs">${tabs.map(([k, n]) => `<button class="${careerTab === k ? 'sel' : ''}" data-a="career" data-v="${k}">${n}</button>`).join('')}</div>${body}`);
+    <div class="tabs">${zeig.map(([k, n]) => `<button class="${careerTab === k ? 'sel' : ''}" data-a="career" data-v="${k}">${n}</button>`).join('')}<button class="ghost reiterwahl" data-a="careerAnsicht" title="${einfach ? 'Zeigt alle Reiter der Karriere' : 'Zeigt nur Übersicht, Ausrüstung, Fähigkeiten und Weltrangliste'}">${einfach ? `＋ Alle Reiter (${tabs.length - zeig.length} mehr)` : '－ Einfache Ansicht'}</button></div>${body}`);
   const probeBild = document.getElementById('anprobe');
   if (probeBild) game.figurZeigen(probeBild, CA.anprobeLook(c, anprobeId), c.hand);
 }
@@ -2888,6 +2989,7 @@ function startMatch(o) {
     controller: 'Schwingen oder A = Schlag · B Slice · X Lob · Y Stopp · früh = cross, spät = Linie entlang',
     profi: 'WASD laufen · Leertaste Topspin · U gerade · O hoher Topspin · K Slice · L Lob · I Stopp · Richtung beim Treffen halten',
   }[settings.control] + (settings.kamera !== 'aus' ? ' · 📷 laufen mit der Kamera' : '');
+  if (o.labor) { const n = LB.anzahl(o.labor); $('#hint').textContent = `🔧 ${o.labor.name ? 'Stufe „' + o.labor.name + '“' : 'Test aus dem Labor'}: ${n === 1 ? '1 Regler' : n + ' Regler'} verstellt · ` + $('#hint').textContent; }     // damit man sieht, dass eigene Regler gelten
   if (o.hinweis) $('#hint').textContent = '🎯 ' + o.hinweis + ' · ' + $('#hint').textContent;     // „Erste Schritte“: das Ziel der Lektion steht vorn
   // Auf dem Handy blendet sich der Hinweis nach ein paar Sekunden aus (siehe style.css). Dafür die Klasse neu setzen.
   $('#hint').classList.remove('kurz'); void $('#hint').offsetWidth; $('#hint').classList.add('kurz');
@@ -2903,6 +3005,7 @@ function startMatch(o) {
 // Der Ablauf steht in einlauf.js, gezeichnet wird in game3d.js. Hier: Titel, Steckbrief-Karte, Antippen.
 // ---------------------------------------------------------------
 const einlaufEl = $('#einlauf');
+let einlaufOrt = '';        // in welchem Stadion die Einlaufszene zuletzt lief (für „Lang nur im neuen Stadion“)
 let einlaufSeit = 0;        // wann der Teil begonnen hat, der gerade läuft (damit ein Doppeltipp nicht gleich zwei Teile überspringt)
 const einlaufAn = () => !!(game.einlauf && game.einlauf.an);
 function einlaufLos(o) {
@@ -2919,7 +3022,11 @@ function einlaufLos(o) {
   const karten = [steckbrief(o.me, ichMehr), steckbrief(o.opp, { bilanz: o.bilanz })];
   const farbe = (p) => '#' + ((p.look && p.look.shirt) ?? 0xffffff).toString(16).padStart(6, '0');
   const titel = (klein) => { $('#einlaufTitel').innerHTML = `<small>${esc(o.title || '')}</small><b>${esc(o.me.short)} <i>gegen</i> ${esc(o.opp.short)}</b><span>${klein}</span>`; };
-  game.einlaufStart(settings.einlauf === 'kurz' ? 'kurz' : 'an', [o.me, o.opp], (name, info) => {
+  // „Lang nur im neuen Stadion“: Die ganze Szene gibt es, wenn das Stadion ein anderes ist als beim letzten Match – sonst nur die Steckbriefe.
+  const neuesStadion = einlaufOrt !== o.def.id;
+  einlaufOrt = o.def.id;
+  const art = settings.einlauf === 'kurz' || (settings.einlauf === 'erst' && !neuesStadion) ? 'kurz' : 'an';
+  game.einlaufStart(art, [o.me, o.opp], (name, info) => {
     if (name === 'fertig') return einlaufFertig(o);
     if (name !== 'teil') return;
     einlaufSeit = performance.now();
@@ -3157,6 +3264,24 @@ function endMatch() {
   paused = false;
 }
 
+// Ein Satz zum Ergebnis: Warum hast du gewonnen oder verloren? (Wunsch aus dem Review vom 28.11.2026)
+// st = die Zahlen beider Spieler aus dem Match ([du, Gegner]), gegner = sein Name
+function warumText(st, won, gegner) {
+  const ich = st[0], er = st[1];
+  const meine = ich.winners + ich.aces, seine = er.winners + er.aces;          // selbst gemachte Punkte
+  const meineFehler = ich.errors + ich.doubleFaults, seineFehler = er.errors + er.doubleFaults;
+  const quote = ich.firstTotal ? Math.round(100 * ich.firstIn / ich.firstTotal) : null;
+  let satz;
+  if (won) {
+    if (meine >= seineFehler) satz = `Du hast die Punkte selbst gemacht: ${meine} Gewinnschläge und Asse.`;
+    else if (meine * 2 < seineFehler) satz = `Du hast gewonnen, weil ${gegner} viele Fehler gemacht hat (${seineFehler}). Selbst gemacht hast du ${meine} Punkt${meine === 1 ? '' : 'e'} – ziel öfter in die Ecken, dann entscheidest du die Ballwechsel selbst.`;
+    else satz = `Du hast sicher gespielt: ${gegner} machte ${seineFehler} Fehler, du nur ${meineFehler}. Dazu ${meine} eigene Gewinnschläge und Asse.`;
+  } else if (meineFehler > seine) satz = `Die meisten Punkte hast du durch eigene Fehler abgegeben (${meineFehler}). Schlag etwas weniger hart und ziel ein Stück weiter ins Feld.`;
+  else if (seine > 0) satz = `${gegner} hat dich ausgespielt: ${seine} Gewinnschläge und Asse. Spiel den Ball lang und in die Ecken, dann kommt er nicht so leicht zum Angriff.`;
+  else satz = 'Es war knapp – ein paar Punkte haben gefehlt.';
+  if (quote !== null && quote < 50 && ich.firstTotal >= 4) satz += ` Dein erster Aufschlag kam nur zu ${quote} % ins Feld.`;
+  return satz;
+}
 function showResult(r) {
   const o = session.o;
   const hilfen = match ? match.hilfsZahl || 0 : 0;      // Stufe „Leicht“: so oft hat das Spiel für dich geschlagen
@@ -3191,6 +3316,8 @@ function showResult(r) {
       ${line('Winner', (s) => s.winners)}${line('Fehler', (s) => s.errors)}
       ${line('1. Aufschlag im Feld', (s) => (s.firstTotal ? Math.round(100 * s.firstIn / s.firstTotal) + ' %' : '–'))}
       ${session.mitZuegen ? `<tr><td class="num">${session.zuege[0]}</td><td class="center dim">Spielzüge</td><td>${session.zuege[1]}</td></tr>` : ''}</table>
+    <p class="center warum">💡 ${esc(warumText(st, won, n[1]))}</p>
+    ${o.labor ? `<p class="center dim">🔧 Gespielt mit eigenen Reglern aus dem Physik-Labor${o.labor.name ? ' (Stufe „' + esc(o.labor.name) + '“)' : ''}: ${LB.anzahl(o.labor)} verstellt.</p>` : ''}
     ${hilfen ? `<p class="center dim">🤝 ${hilfen}-mal hat das Spiel für dich geschlagen (Hilfs-Schlag der Stufe „Leicht“). Je öfter du selbst schlägst, desto mehr Punkte machst du.</p>` : ''}
     <div class="center" style="margin-top:14px"><button class="primary" data-a="resultNext">Weiter</button>
       ${o.revanche ? ` <button data-a="revanche">${won ? '🔁 Noch einmal gegen ' : '🔁 Revanche gegen '}${esc(n[1])}</button>` : ''}</div></div>`);
@@ -3268,6 +3395,7 @@ function rekStart(o) {
     tempo: settings.tempo, tempoMal: tempoMal(), laenge: o.length || settings.length, blick: settings.blick,
     spielzuege: settings.spielzuege, version: window.__powershotVersion || '',
     labor: o.labor ? { basis: o.labor.basis, werte: o.labor.werte, name: o.labor.name || '' } : null,       // eigene Regler aus dem Physik-Labor
+    profil: (() => { const p = PR.aktiv(); return p ? { id: p.id, name: p.name } : null; })(),       // wer gespielt hat (die Liste zeigt zuerst nur die eigenen Aufnahmen)
     geraet: { touch: touchDevice, breit: window.innerWidth, hoch: window.innerHeight, app: !!window.webkit?.messageHandlers?.powershot },
   });
   controls.onRek = (was, d) => { if (rek) rek.eingabe(was, d); };
@@ -3288,11 +3416,18 @@ function rekEnde() {
 }
 const datumKurz = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); };
 let rekListe = [];
+let rekAlleProfile = false;     // false = nur die Aufnahmen des Profils, das gerade spielt (und alte Aufnahmen ohne Namen)
+actions.rekProfile = () => { rekAlleProfile = !rekAlleProfile; actions.rekorder(); };
 actions.rekorder = async (meldung) => {
-  rekListe = await RS.alle();
+  const alleAufnahmen = await RS.alle();
+  // Die Aufnahmen liegen auf dem Gerät, nicht im Profil. Damit Vater und Sohn sich nicht mischen, steht in jeder Aufnahme, wer gespielt hat.
+  const ich = PR.aktiv(), mehrere = PR.laden().liste.length > 1;
+  const meine = (a) => !a.kopf.profil || !ich || a.kopf.profil.id === ich.id;
+  const fremde = alleAufnahmen.filter((a) => !meine(a)).length;
+  rekListe = rekAlleProfile || !mehrere ? alleAufnahmen : alleAufnahmen.filter(meine);
   const zeile = (a) => {
     const K = a.kopf;
-    return `<div class="rekZeile"><div><b>${esc(kurzName(a))}</b><br><small class="dim">${esc(datumKurz(K.wann))} · ${esc(K.titel || K.modus)} · Stufe ${esc(K.stufe)} · ${esc(STEUERUNG_NAME[K.steuerung] || K.steuerung)} · ${a.punkte.length} Punkte</small></div>
+    return `<div class="rekZeile"><div><b>${esc(kurzName(a))}</b><br><small class="dim">${esc(datumKurz(K.wann))} · ${esc(K.titel || K.modus)} · Stufe ${esc(K.stufe)} · ${esc(STEUERUNG_NAME[K.steuerung] || K.steuerung)} · ${a.punkte.length} Punkte${mehrere && K.profil ? ' · 👤 ' + esc(K.profil.name) : ''}</small></div>
       <div class="row"><button data-a="rekZahlen" data-v="${esc(a.id)}">📊</button><button data-a="rekAbspielen" data-v="${esc(a.id)}">▶</button><button data-a="rekWeg" data-v="${esc(a.id)}">🗑</button></div></div>`;
   };
   show(`<button class="back" data-a="settings">‹ Zurück</button><h1>Match-Rekorder</h1>
@@ -3302,6 +3437,8 @@ actions.rekorder = async (meldung) => {
       <div class="row"><button data-a="set" data-v="rekorder:${settings.rekorder === 'an' ? 'aus' : 'an'}" data-nach="rekorder">${settings.rekorder === 'an' ? 'Rekorder ausschalten' : '⏺ Rekorder einschalten'}</button></div>
     </div>
     <div class="panel"><h3>${rekListe.length} Aufnahme${rekListe.length === 1 ? '' : 'n'}</h3>
+      ${mehrere && (fremde || rekAlleProfile) ? `<div class="row" style="margin-bottom:8px"><button class="${rekAlleProfile ? '' : 'sel'}" data-a="rekProfile" ${rekAlleProfile ? '' : 'disabled'}>👤 Nur ${esc(ich ? ich.name : 'meine')}</button>
+        <button class="${rekAlleProfile ? 'sel' : ''}" data-a="rekProfile" ${rekAlleProfile ? 'disabled' : ''}>👥 Alle Profile (${alleAufnahmen.length})</button></div>` : ''}
       ${rekListe.length ? `<div class="row"><button class="primary" data-a="rekZahlen" data-v="alle">📊 Alle auswerten</button>
         <button data-a="rekSichern">💾 Als Datei sichern</button><button data-a="rekAllesWeg">🗑 Alle löschen</button></div>
         <p class="dim" style="font-size:13px">📊 = Zahlen und Auffälligkeiten · ▶ = im Stadion abspielen · Die Datei kannst du Claude geben („Spiel als externer Reviewer prüfen“)

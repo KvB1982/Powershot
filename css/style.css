@@ -388,6 +388,9 @@ tr.cut td { text-align: center; font-size: 11px; font-weight: 700; color: var(--
   display: grid; grid-template-columns: 1fr 1fr; gap: 6px; pointer-events: auto; }      /* zwei Spalten wie im Reitturnier: ⟲ ⟳ / ＋ － / ▲ ▼ nebeneinander */
 #anlage .kam button { width: 48px; height: 48px; padding: 0; font-size: 21px; background: var(--bg); touch-action: none; }
 #anlage .kam button.aus { opacity: 0.45; filter: grayscale(1); }
+#anlage .kam button.klapp { grid-column: 1 / -1; width: auto; height: 36px; font-size: 16px; }      /* 🎥 klappt die Kamera-Knöpfe ein und aus */
+#anlage .kam.zu button:not(.klapp) { display: none; }
+#anlage .kam.zu button.klapp { width: 48px; height: 48px; font-size: 21px; }
 #anlage .oben { align-items: center; }
 #anlage .zeit { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; font-weight: 600; font-size: 15px; }
 #anlage button small { display: block; font-weight: 400; opacity: 0.8; font-size: 13px; }
@@ -693,6 +696,17 @@ body.foto #anlage .oben, body.foto #anlage .panel, body.foto #anlage .kam, body.
 #wgBox .wgKnopf button { min-height: 0; padding: 6px 12px; font-size: 14px; font-weight: 800; background: var(--bg); border: 2px solid var(--line); border-radius: 10px; color: #fff; }
 #wgBox .wgKnopf button.an { background: var(--accent); color: #141a05; border-color: var(--accent); }
 
+/* Gruppen zum Auf- und Zuklappen (Einstellungen, Physik-Labor): Die ganze Kopfzeile ist ein Knopf */
+.setg-kopf { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: none; border: 0; padding: 4px 0; min-height: 44px; color: inherit; font-size: 17px; }
+.setg-kopf b { flex: 0 0 auto; color: var(--accent); }
+.setg-kopf span { flex: 1; font-size: 13px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.setg-kopf i { font-style: normal; opacity: 0.7; }
+.setg .setg-in > label:first-child { margin-top: 6px; }
+.lr-zahl { color: var(--accent); font-weight: 700; }
+/* „Ausprobieren“ bleibt beim Scrollen unten am Rand stehen */
+.labor-leiste { position: sticky; bottom: 0; z-index: 3; margin-bottom: 0; box-shadow: 0 -8px 20px rgba(0, 0, 0, 0.45); background: #131c33; }
+/* Ergebnis: der Satz, warum man gewonnen oder verloren hat */
+.warum { margin: 12px auto 0; max-width: 520px; line-height: 1.45; }
 /* Physik-Labor: Schieberegler */
 .panel.labor h3 { margin-top: 0; }
 .panel.labor > p.dim { margin: 0 0 6px; font-size: 13px; }
@@ -702,7 +716,7 @@ body.foto #anlage .oben, body.foto #anlage .panel, body.foto #anlage .kam, body.
 .lr-wert { font-weight: 800; font-variant-numeric: tabular-nums; min-width: 64px; text-align: right; }
 .lr.anders .lr-wert { color: var(--accent); }
 .lr.anders { border-left: 4px solid var(--accent); padding-left: 10px; margin-left: -14px; }
-.lr-std { padding: 6px 10px; font-size: 13px; min-height: 0; }
+.lr-std { padding: 6px 12px; font-size: 13px; min-height: 44px; min-width: 84px; }      /* groß genug für einen Finger */
 .lr p { margin: 4px 0 0; font-size: 13px; line-height: 1.4; }
 .lr input[type=range] { width: 100%; height: 36px; margin: 4px 0 0; accent-color: var(--accent); touch-action: pan-y; }
 .lr-stufe { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--line); margin-top: 10px; }
@@ -713,3 +727,7 @@ body.foto #anlage .oben, body.foto #anlage .panel, body.foto #anlage .kam, body.
 .lr input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; margin-top: -11px; border-radius: 50%; background: var(--accent); border: 2px solid #141a05; }
 .lr input[type=range]::-moz-range-track { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.22); }
 .lr input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); border: 2px solid #141a05; }
+
+/* Saison-Planer: Monate zum Auf- und Zuklappen, Karriere: Knopf für die einfache Ansicht */
+table.planer tr.monat { cursor: pointer; }
+.tabs button.reiterwahl { margin-left: auto; font-size: 13px; opacity: .85; }

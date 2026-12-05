@@ -37,7 +37,7 @@ function steuerung(art, match) {
 
 console.log(`Du bist ${ich.name}. ${N} kurze Matches je Zeile, Gegner aus den Top 20.\n`);
 console.log('Stufe   Spieler   Siege   Punkte-Anteil   Ø Schläge   so enden deine Punkte / die des Gegners');
-for (const diff of ['leicht', 'mittel', 'schwer']) {
+for (const diff of ['leicht', 'mittel', 'schwer', 'profi']) {
   for (const art of ['nix', 'drueckt', 'zielt', 'uhr']) {
     let siege = 0, pts = [0, 0], rally = 0, n = 0; const wie = [{}, {}];
     for (let k = 0; k < N; k++) {
