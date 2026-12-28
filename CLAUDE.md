@@ -34,6 +34,7 @@ node tools/hotel.mjs            # Weg ins Hotel prüfen: bei jedem Turnier mit F
 node tools/profisaison.mjs       # Profileben im Saison-Modus: 45 Saisons über je 2 Jahre, Woche für Woche nach einem Plan aus dem Saison-Planer (Punkte verteidigen, kleine Turniere, Pflichtturniere auslassen, Abrechnung, Ziele, Jahreswechsel, Gleichgewicht der Weltrangliste); `node tools/profisaison.mjs zverev 0.7 2 angriff` zeigt eine Saison Woche für Woche (Plan: vorsichtig, ausgewogen oder angriff)
 node tools/spielzuege.mjs 30    # Taktische Spielzüge: Erkennen, Durchschauen, Lernen und Wirkung im Match (30 Matches Computer gegen Computer, dauert ein paar Minuten)
 node tools/geschichte.mjs       # Geschichte der Karriere, Rivale, Match-Aufgaben und Spannungs-Meldungen: künstliche Karrieren über 2 Jahre (etwa 22 Sekunden, `laut` erzählt eine Karriere)
+node tools/saisongeschichte.mjs # Geschichte im Saison-Modus prüfen: künstliche Spieler spielen ganze Jahre, Tabelle der Sterne je Kapitel, alte Spielstände (etwa eine Minute, `laut` zeigt alle Ziele)
 node tools/tagesaufgabe.mjs     # Herausforderung des Tages prüfen: Kalender, Serie mit Joker, Abzeichen, Matches ab einem Spielstand, Sterne mit künstlichen Spielern (etwa 40 Sekunden; `liste` zeigt die nächsten 30 Tage)
 node tools/fehler.mjs           # „Fehler verstehen“ prüfen: Texte, Rechnung und künstliche Spieler, von denen wir wissen, was sie falsch machen (5 Sekunden)
 node tools/labor.mjs            # Physik-Labor prüfen: Regler-Tabelle vollständig, Standard = wie ohne Labor (gleicher Zufall → gleiches Match), jeder Regler wirkt, alle Regler am Anschlag laufen durch, Speichern und eigene Stufen
@@ -367,7 +368,7 @@ Regel von Kristian für alle Reviews: **keine Funktion wegnehmen, höchstens etw
 - Im Match (Einstellungen → Match → „Spannung im Match“, `settings.spannung`, Standard `an`): kurze Meldungen (`Spannung.punkt`, höchstens eine je Punkt), Streifen mit den letzten 8 Punkten unter der Anzeigetafel. Nur Anzeige: Der Ball und der Gegner werden dadurch nicht anders.
 - „Punkt des Matches“ auf der Ergebnis-Seite: Der Match-Rekorder läuft dafür im Speicher mit (gespeichert wird nur, wenn er in den Einstellungen an ist); `besterPunkt` wählt aus, `Wiedergabe` spielt genau diesen Punkt (`nur`).
 - Dabei behoben (Review vom 12.12.): Rekorder „Alle löschen“ und „sichern“ gelten nur für die gezeigte Liste, „Einfache Ansicht“ steht über den Reitern und zeigt 🩹, `warumText` nennt zuerst die Hilfs-Schläge, eine geladene Labor-Stufe mit gleichem Namen bekommt eine Nummer, „Du“ auf dem Lageplan, Hotel-Knopf im Urlaubshotel.
-- Geprüft: `tools/geschichte.mjs` und die anderen Prüfwerkzeuge; im Test-Browser (iPad-Format, Leicht) Karriere anlegen → Match gegen den Rivalen → Ergebnis → Punkt des Matches → nach dem Match, als Standbilder. **Nicht geprüft:** von Hand gespielt, echtes iPad, ob das Tempo der Kapitel sich gut anfühlt, die Karten in alten Spielständen im Browser. Alle Zahlen geschätzt. Im Saison-Modus gibt es noch keine Geschichte und keine Match-Aufgaben.
+- Geprüft: `tools/geschichte.mjs` und die anderen Prüfwerkzeuge; im Test-Browser (iPad-Format, Leicht) Karriere anlegen → Match gegen den Rivalen → Ergebnis → Punkt des Matches → nach dem Match, als Standbilder. **Nicht geprüft:** von Hand gespielt, echtes iPad, ob das Tempo der Kapitel sich gut anfühlt, die Karten in alten Spielständen im Browser. Alle Zahlen geschätzt.
 
 ## Herausforderung des Tages (seit 29.12.2026, Schritt 1 aus dem Spielspaß-Konzept)
 
@@ -383,6 +384,15 @@ Regel von Kristian für alle Reviews: **keine Funktion wegnehmen, höchstens etw
 - `js/fehler.js` (ohne three.js): `URSACHEN` = Tabelle der 17 Gründe (**ein neuer Grund ist ein Eintrag dort** und eine Zeile in `ursache` oder `schlagGrund`), `auswerten`. Die Zahlen kommen aus `buildShot` in `match.js`: `schlagInfo` merkt sich vor dem Zufall Ziel, Kraft, Strecken, Stellung, Nerven, Müdigkeit. Der Grund ist also das, was die Streuung wirklich groß gemacht hat; gab es nichts, steht ehrlich „Pech“ oder „starker Gegner“ da. Zu früh und zu spät weiß der Match-Rekorder, der dafür im Speicher mitläuft. Der Rekorder schreibt den Grund zu jedem Punkt (`ende.ursache`).
 - Am Spiel selbst ändert sich nichts: mit gleichem Zufall rechnen 12 Matches haargenau wie vorher.
 - Geprüft: `tools/fehler.mjs` (künstliche Spieler, deren Fehler wir kennen) und im Test-Browser Meldung und Ergebnis als Standbilder. **Nicht geprüft:** von Hand gespielt, echtes iPad, echte Uhr, ob die 2,3 Sekunden zum Lesen reichen. Alle Schwellen oben in der Datei sind geschätzt.
+
+## Geschichte im Saison-Modus (seit 29.12.2026, Schritt 3 aus dem Spielspaß-Konzept)
+
+- `js/saisongeschichte.js` (ohne three.js), Spielstand `s.profi.story`: ein Tennisjahr in sechs Kapiteln nach dem Kalender (`KAPITEL`: `bis` = letzte Woche, je drei Ziele; **ein neues Kapitel oder Ziel ist ein Eintrag dort**). Anders als in der Karriere wartet ein Kapitel nicht: Ist die Zeit um, zählen die geschafften Ziele als Sterne (0 bis 3), und das nächste beginnt (`weiter`, gerufen nach jedem Turnier und jeder freien Woche in `profisaison.js`).
+- Personen: Betreuer Bruno (stellt die Match-Aufgaben) und Reporter Rudi Feder, der gegen dich wettet. Genug Sterne am Jahresende (2 je Kapitel, `WETTE_JE_KAPITEL`) = Rudi muss Ballkind spielen. Beide sind erfunden. **Echte Spieler, auch die Rivalen, sagen nie etwas.**
+- Ziele werden am Anfang des Kapitels für den Spieler festgelegt (`zielBauen`): Turnier-Ziel = was man von seinem Platz erwartet, mindestens ein Sieg; Zahlen für die besten 40 und für alle anderen getrennt. Nichts wird bestraft.
+- Match-Aufgaben: dieselben wie in der Karriere (`AUFGABEN` in `js/spannung.js`), halbe Erfahrung (`LOHN_MAL`). `vorMatchHtml` und `nachMatchHtml` in `app.js` gelten für beide Modi (`lebenC()`, `storyPerson()`). Reiter „Geschichte“, Kasten auf der Saison-Seite, Karten `saisonKarte`.
+- Spielstände von früher steigen in das Kapitel der laufenden Woche ein und brauchen entsprechend weniger Sterne.
+- Geprüft: `tools/saisongeschichte.mjs`, `tools/profisaison.mjs` und im Test-Browser als Standbilder (Punkte dafür gesetzt, nicht ausgespielt). **Nicht geprüft:** von Hand gespielt, echtes iPad, ob die Sterne für ein Kind passen. Alle Zahlen geschätzt.
 
 ## Vereinsanlage aus Blender (seit 28.12.2026, Wunsch von Kristian: „den Konnektor zu Blender nutzen, um das Spiel sinnvoll zu verbessern“)
 

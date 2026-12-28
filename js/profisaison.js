@@ -30,6 +30,7 @@ import { WOCHEN, wocheVon, zweiWochen } from './kalender.js';
 import { KLEINE_TURNIERE } from './kleinetour.js';
 import { addXp, frischeAbzug, istPflicht } from './career.js';
 import * as SE from './season.js';
+import * as SG from './saisongeschichte.js';
 
 const begrenzen = (x, a, b) => Math.max(a, Math.min(b, x));
 const geldText = (n) => Math.round(n).toLocaleString('de-DE') + ' $';
@@ -160,6 +161,7 @@ export function einrichten(s) {
   delete P.zwischen;
   // Der Tag auf der Anlage (turniertag.js) speichert über diese Funktion. Sie steht nicht im Spielstand (nicht aufzählbar).
   Object.defineProperty(s.profi, 'sichern', { value: () => SE.saveSeason(s), enumerable: false, configurable: true });
+  SG.einrichten(s);        // Kapitel, Wette und Match-Aufgaben (saisongeschichte.js)
   return s;
 }
 
@@ -679,6 +681,7 @@ export function turnierFertig(s) {
   auswerten(s, T, def, sum, V, dabei);
   const j = jetzt(s);
   sum.naechstes = j.art === 'ende' ? null : j.art === 'frei' ? 'frei' : j.def.name;
+  SG.weiter(s);
   if (sum.seasonOver) sum.jahr = jahresBilanz(s, true);
   SE.saveSeason(s);
   return sum;
@@ -699,6 +702,7 @@ function kleinFertig(s) {
   const ich = SE.myRace(s);
   sum.rank = ich.rank; sum.total = ich.points;
   auswerten(s, T, def, sum, V, true);
+  SG.weiter(s);
   const j = jetzt(s);
   sum.naechstes = j.art === 'frei' ? 'frei' : j.def ? j.def.name : null;
   SE.saveSeason(s);
@@ -765,6 +769,7 @@ export function wocheFrei(s, id, wahl) {
   bringt.push(`Frische ${d >= 0 ? '+' : '−'}${Math.abs(d)}`);
   (P.getan = P.getan || {})[j.kw] = reha ? '🩹 Reha' : ZWISCHEN[id].bild + ' ' + ZWISCHEN[id].kurz;
   P.kw = j.kw + 1;
+  SG.weiter(s);
   SE.saveSeason(s);
   return { name: reha ? '🩹 Reha' : ZWISCHEN[id].name, bringt, kw: j.kw };
 }
@@ -947,6 +952,7 @@ export function naechsteSaison(s) {
     koerper: null, verletzung: null, serie: 0, tag: null, abend: null, abendOffen: false, block: null, studium: false, kw: 0, plan: {}, klein: null, ausgezahlt: false, ausgezahlt500: false, vorher: null };
   einrichten(neu);
   neuesJahr(neu);
+  SG.einrichten(neu, true);
   melden(neu, 'info', `Auf ins Jahr ${neu.year}!`, `${SE.seasonPlayer(neu).name} startet als Nummer ${neu.profi.startPlatz} der Welt. Alle Punkte aus dem letzten Jahr müssen jetzt verteidigt werden.`);
   SE.saveSeason(neu);
   return neu;

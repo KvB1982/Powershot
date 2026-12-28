@@ -40,6 +40,7 @@ import { URSACHEN, auswerten as fehlerAuswerten } from './fehler.js';
 import { Spannung, AUFGABEN as MATCH_AUFGABEN, LOHN as AUFGABEN_LOHN, STREIFEN, besterPunkt } from './spannung.js';
 import * as SE from './season.js';
 import * as PS from './profisaison.js';
+import * as SG from './saisongeschichte.js';
 import * as SZ from './spielzuege.js';
 import * as LE from './lernen.js';
 import * as PR from './profile.js';
@@ -293,6 +294,7 @@ actions.neuImSpiel = () => {
       <p><b>Schwierigkeit:</b> ${Object.keys(STUFE_TEXT).map((k) => `<b>${D.DIFFICULTY[k].name}</b> – ${STUFE_TEXT[k]}`).join(' ')}</p>
       <p><b>Physik-Labor</b> (ganz unten im Hauptmenü): Für Tüftler. Mit Schiebereglern stellst du ein, wie schnell der Ball ist, wie hoch er springt, wie stark der Gegner ist – und probierst es gleich aus. Was dir gefällt, speicherst du als eigene Stufe für das Freie Spiel und das Training.</p>
       <p><b>Geschichte in der Karriere:</b> Deine Karriere hat sieben Kapitel mit je drei Zielen und einer Belohnung. Kalle, dein Trainer aus dem Verein, stellt dir vor jedem Match drei Aufgaben zur Auswahl. Und dann ist da noch dein Rivale: Er wird mit dir zusammen besser. Alles steht im Reiter „Geschichte“.</p>
+      <p><b>Geschichte in der Saison:</b> Auch dein Profi hat jetzt eine Geschichte: sechs Kapitel im Jahr mit je drei Sternen. Reporter Rudi wettet, dass du scheiterst. Hast du am Jahresende genug Sterne, muss er Ballkind spielen. Vor jedem Match gibt dir Betreuer Bruno eine Aufgabe.</p>
       <p><b>Fehler erklären:</b> Hast du einen Punkt verloren, steht kurz da, woran es lag, zum Beispiel „zu nah an die Seitenlinie gezielt“. Im Ergebnis siehst du, was am häufigsten war, und bekommst einen Tipp.</p>
       <p><b>Spannung im Match:</b> Der Streifen unter dem Spielstand zeigt, wer die letzten Punkte gemacht hat (gelb = du). Nach dem Match kannst du dir mit „▶ Punkt des Matches“ den schönsten Ballwechsel noch einmal ansehen. Aus: Einstellungen → Match.</p>
       <p><b>Einlaufen vor dem Match:</b> In einem neuen Stadion kommen die Spieler herein und schlagen sich ein, danach siehst du nur noch kurz die Steckbriefe. Antippen springt weiter. Ändern: Einstellungen → Match.</p>
@@ -1313,20 +1315,22 @@ let ctxT = null;
 // ---------------------------------------------------------------
 const spruch = (bild, wer, text) => `<div class="spruch"><span class="bild">${bild}</span><span><b>${esc(wer)}</b><br>„${esc(text)}“</span></div>`;
 // Vor dem Match: Ist es ein Duell mit dem Rivalen? Und welche Aufgabe nimmst du dir vor?
-const matchKennung = () => `${career.season}:${career.week}:${ctxT.def.id}:${ctxT.T.rounds.length}`;
+const matchKennung = () => (ctxT.season ? `${season.year}:${season.profi.kw}` : `${career.season}:${career.week}`) + `:${ctxT.def.id}:${ctxT.T.rounds.length}`;
+// Wer redet mit dir? In der Karriere dein Trainer aus dem Verein, in der Saison Betreuer Bruno (saisongeschichte.js)
+const storyPerson = () => (ctxT.season ? SG.BRUNO : GS.trainer(career));
 function vorMatchHtml(oppId) {
-  const c = career, S = c.story, W = GS.aufgabenFuer(c, matchKennung()), R = GS.istRivale(c, oppId) ? GS.rivale(c) : null;
+  const c = lebenC(), S = c.story, W = GS.aufgabenFuer(c, matchKennung()), R = !ctxT.season && GS.istRivale(c, oppId) ? GS.rivale(c) : null;
   return `${R ? `<div class="panel duell"><h3 style="margin-top:0">⚡ Duell gegen deinen Rivalen · ${S.duelle[0]}:${S.duelle[1]}</h3>${spruch('😤', R.name, GS.rivaleSpruch(c))}</div>` : ''}
-    <div class="panel"><h3 style="margin-top:0">🎯 ${GS.trainer(c).name}: „Was nimmst du dir heute vor?“</h3>
-      <div class="row">${W.liste.map((id) => { const A = MATCH_AUFGABEN[id]; return `<button class="auftrag ${W.gewaehlt === id ? 'sel' : ''}" data-a="matchAufgabe" data-v="${id}">${['', '🟢', '🟡', '🔴'][A.stufe]} ${esc(A.text)} <small>+${AUFGABEN_LOHN[A.stufe]} Erfahrung</small></button>`; }).join('')}</div>
+    <div class="panel"><h3 style="margin-top:0">🎯 ${storyPerson().name}: „Was nimmst du dir heute vor?“</h3>
+      <div class="row">${W.liste.map((id) => { const A = MATCH_AUFGABEN[id]; return `<button class="auftrag ${W.gewaehlt === id ? 'sel' : ''}" data-a="matchAufgabe" data-v="${id}">${['', '🟢', '🟡', '🔴'][A.stufe]} ${esc(A.text)} <small>+${ctxT.season ? SG.aufgabenLohn(id) : AUFGABEN_LOHN[A.stufe]} Erfahrung</small></button>`; }).join('')}</div>
       <p class="dim klein">Die Erfahrung bekommst du auch, wenn du das Match verlierst.</p></div>`;
 }
-actions.matchAufgabe = (id) => { GS.aufgabeWaehlen(career, id); CA.saveCareer(career); keepScroll(renderTournament); };
+actions.matchAufgabe = (id) => { GS.aufgabeWaehlen(lebenC(), id); if (ctxT.season) SE.saveSeason(season); else CA.saveCareer(career); keepScroll(renderTournament); };
 // Nach dem Match: was dein Trainer und der Rivale sagen, und was du geschafft hast
 function nachMatchHtml() {
-  const N = career.story && career.story.nach;
+  const c = lebenC(), N = c.story && c.story.nach;
   if (!N) return '';
-  return `<div class="panel">${N.duell ? spruch('😤', `${N.duell.name} · Duelle ${N.duell.bilanz[0]}:${N.duell.bilanz[1]}`, N.duell.text) : ''}${spruch(GS.trainer(career).bild, GS.trainer(career).name, N.clara)}
+  return `<div class="panel">${N.duell ? spruch('😤', `${N.duell.name} · Duelle ${N.duell.bilanz[0]}:${N.duell.bilanz[1]}`, N.duell.text) : ''}${spruch(storyPerson().bild, storyPerson().name, N.clara)}${N.rudi ? spruch(SG.RUDI.bild, SG.RUDI.name, N.rudi) : ''}
     ${N.aufgabe ? `<p class="${N.aufgabe.geschafft ? 'plus' : 'dim'}">🎯 Match-Aufgabe „${esc(N.aufgabe.text)}“: ${N.aufgabe.geschafft ? `<b>geschafft! +${N.aufgabe.xp} Erfahrung</b>` : 'heute nicht geschafft'}</p>` : ''}
     ${(N.ziele || []).map((t) => `<p class="gold">✅ Ziel in deiner Geschichte geschafft: <b>${esc(t)}</b></p>`).join('')}</div>`;
 }
@@ -1374,7 +1378,7 @@ function renderTournament() {
   } else if (m) {
     const oppId = m.a === T.humanId ? m.b : m.a;
     const opp = getPlayer(oppId), me = ctxT.season ? ichJetzt(oppId) : getPlayer(T.humanId);
-    top = `${ctxT.season ? saisonVorMatch(oppId) : ''}${ctxT.career && career.story && def.cat !== 'LIGA' ? vorMatchHtml(oppId) : ''}<div class="panel"><div class="center dim">${def.cat === 'LIGA' ? 'Liga-Spiel' : D.ROUND_NAMES[label]}${m.group != null ? ' · Gruppe ' + 'AB'[m.group] : ''}</div>
+    top = `${ctxT.season ? saisonVorMatch(oppId) : ''}${mitLeben() && lebenC().story && def.cat !== 'LIGA' ? vorMatchHtml(oppId) : ''}<div class="panel"><div class="center dim">${def.cat === 'LIGA' ? 'Liga-Spiel' : D.ROUND_NAMES[label]}${m.group != null ? ' · Gruppe ' + 'AB'[m.group] : ''}</div>
       <div class="vs"><div><div class="who">${flag(me.country)} ${esc(me.short)}</div><div class="dim">Stärke ${D.overall(me.stats)}</div></div>
       <div class="x">gegen</div>
       <div><div class="who">${flag(opp.country)} ${esc(opp.short)}</div><div class="dim">${def.cat === 'LIGA' ? 'Spieler des anderen Vereins' : T.players[oppId].seed ? 'Nr. ' + T.players[oppId].seed + ' der Setzliste' : 'nicht gesetzt'} · Stärke ${D.overall(opp.stats)}</div></div></div>
@@ -1385,7 +1389,7 @@ function renderTournament() {
   }
   // In der Saison kommt man vom Turnier zurück zur Übersicht (das Turnier bleibt gespeichert)
   const zurueck = ctxT.season ? '<button class="ghost" data-a="saison" data-v="start">‹ Saison</button>' : '';
-  if (ctxT.career) top = nachMatchHtml() + top;
+  if (mitLeben()) top = nachMatchHtml() + top;
   show(`<div class="bar">${zurueck}<h2>${def.name} ${catTag(def)}</h2><span class="dim">${def.city} · ${D.SURFACE_NAMES[def.surface]}</span></div>${top}${bracketHtml(T, def, baumTeil)}`);
   // Pokal nach einem eigenen Turniersieg: Grand Slam = Silberpokal, ATP Finals = Stern, alle anderen = Goldpokal
   const pokalBild = document.getElementById('pokal');
@@ -1404,28 +1408,29 @@ actions.tourPlay = () => {
   const oppId = m.a === T.humanId ? m.b : m.a;
   const roundIdx = T.rounds.length;
   const mitStory = !!ctxT.career && !!career.story && def.cat !== 'LIGA', duell = mitStory && GS.istRivale(career, oppId);
-  if (ctxT.career && career.story) career.story.nach = null;          // was nach dem letzten Match gesagt wurde, ist vorbei
+  const saisonStory = !!ctxT.season && !!season.profi.story;
+  if (mitLeben() && lebenC().story) lebenC().story.nach = null;          // was nach dem letzten Match gesagt wurde, ist vorbei
   startMatch({
-    aufgabe: mitStory ? GS.aufgabenFuer(career, matchKennung()).gewaehlt : null,
+    aufgabe: mitStory || saisonStory ? GS.aufgabenFuer(lebenC(), matchKennung()).gewaehlt : null,
     me: ctxT.season ? ichJetzt(oppId) : getPlayer(T.humanId), opp: getPlayer(oppId), def, title: def.cat === 'LIGA' ? def.name : `${def.name} · ${D.ROUND_NAMES[TN.currentLabel(T)]}`,
     finale: def.cat !== 'LIGA' && TN.currentLabel(T) === 'F',
     bilanz: ctxT.season && season && season.profi ? season.profi.h2h[oppId] : duell ? [...career.story.duelle] : null,      // Saison: deine Siege und Niederlagen gegen diesen Gegner (für den Steckbrief)
     onEnd: (res) => {
       TN.playRound(T, { winner: res.won ? T.humanId : oppId, score: res.score, setDiff: res.setDiff });
       let danach = renderTournament;
-      const aufgabe = mitStory && career.story.wahl ? career.story.wahl.gewaehlt : null;
+      const aufgabe = (mitStory || saisonStory) && lebenC().story.wahl ? lebenC().story.wahl.gewaehlt : null;
+      const z = res.spannung || {}, pkt = res.stats ? [res.stats[0].points, res.stats[1].points] : null;
+      const erzaehl = { gewonnen: res.won, gegner: oppId, aufgabe, geschafft: !!z.geschafft, zaehler: z.z || null, knapp: !!pkt && pkt[0] >= pkt[1] * 0.75 };
       if (ctxT.season) {
         // Saison: müde werden, Bilanz gegen diesen Gegner, Rivalen-Duell, Erfahrung (profisaison.js)
         const r = PS.matchGespielt(season, res.won, oppId, roundIdx);
+        if (saisonStory) r.ups += SG.nachMatch(season, erzaehl).ups;
         if (r.ups) danach = () => showInfo('Level ' + season.profi.level + '!', 'Dein Profi hat dazugelernt. Verteile die neuen Fähigkeitspunkte im Saison-Menü unter „Fähigkeiten & Körper“.', 'tourShow');
       }
       if (ctxT.career) {
         // Müde werden, Saiten abnutzen, Erfahrung sammeln
         let ups = CA.matchGespielt(career, res.won, roundIdx);
-        if (mitStory) {
-          const z = res.spannung || {}, pkt = res.stats ? [res.stats[0].points, res.stats[1].points] : null;
-          ups += CA.geschichteNachMatch(career, { gewonnen: res.won, gegner: oppId, aufgabe, geschafft: !!z.geschafft, zaehler: z.z || null, knapp: !!pkt && pkt[0] >= pkt[1] * 0.75 });
-        }
+        if (mitStory) ups += CA.geschichteNachMatch(career, erzaehl);
         CA.saveCareer(career);
         if (ups) danach = () => showInfo('Level ' + career.level + '!', `Du hast ${ups * CA.PUNKTE_PRO_LEVEL} neue Fähigkeitspunkte bekommen. Verteile sie im Karriere-Menü unter „Fähigkeiten“.`, 'tourShow');
       }
@@ -2715,7 +2720,7 @@ let saisonTab = 'start';
 let zwTraining = false;      // ist die Auswahl „Woran trainierst du?“ gerade aufgeklappt?
 let zwMeldung = null;        // was die letzte Auswahl zwischen den Turnieren gebracht hat: { name, bringt }
 let sPlanWoche = null;       // diese Woche ist im Saison-Planer gerade aufgeklappt
-const SAISON_TABS = ['start', 'planer', 'zeitung', 'team', 'profi', 'race', 'welt', 'punkte'];
+const SAISON_TABS = ['start', 'geschichte', 'planer', 'zeitung', 'team', 'profi', 'race', 'welt', 'punkte'];
 
 actions.saison = (v) => {
   if (!season) return renderSeasonPick();
@@ -2856,6 +2861,37 @@ function saisonPlanerHtml(s) {
       Kalender und Turnierorte sind die echten von 2026. Alle Zahlen für Frische, Verletzungsgefahr und Strafen sind geschätzt.</p></div>`;
 }
 
+// Die Geschichte im Saison-Modus: sechs Kapitel, Sterne und die Wette mit Reporter Rudi Feder (saisongeschichte.js)
+const zielZeilen = (liste) => `<div class="aufgaben">${liste.map((z) => `<div class="aufg${z.fertig ? ' ok' : ''}"><span class="bild">${z.fertig ? '⭐' : '☆'}</span><span class="was"><b>${esc(z.text)}</b>${z.stand ? `<small>${esc(z.stand)}</small>` : ''}</span></div>`).join('')}</div>`;
+const wetteText = (s) => `🎙️ Wette mit Rudi: <b>${SG.sterneGesamt(s)} von ${SG.wetteZiel(s)} Sternen</b>`;
+function saisonKapitelHtml(s) {
+  const S = s.profi.story, K = S && SG.KAPITEL[S.kap];
+  if (!K) return '';
+  return `<div class="panel"><div class="bar" style="margin:0"><h3 style="margin:0">${K.bild} Kapitel ${S.kap + 1}: ${esc(K.name)}</h3><button class="ghost" data-a="saison" data-v="geschichte">Geschichte ›</button></div>
+    ${zielZeilen(SG.ziele(s))}<p class="dim klein">${wetteText(s)} · Das Kapitel geht bis ${K.bis > 51 ? 'zum Ende der Saison' : `KW ${KA.kw(K.bis)}`}.</p></div>`;
+}
+function saisonGeschichteHtml(s) {
+  const S = s.profi.story, K = SG.KAPITEL[S.kap];
+  return `<div class="cols breit"><div class="panel"><h3 style="margin-top:0">📖 Dein Tennisjahr ${s.year}</h3>
+      ${K ? `<p class="dim">Kapitel ${S.kap + 1} von ${SG.KAPITEL.length} · bis ${K.bis > 51 ? 'zum Ende der Saison' : `KW ${KA.kw(K.bis)}`}</p><h2 style="margin:4px 0">${K.bild} ${esc(K.name)}</h2><p>${esc(K.text)}</p>${zielZeilen(SG.ziele(s))}
+        <p class="dim klein">Am Ende des Kapitels gibt es für jeden Stern ${SG.STERN_XP} Erfahrung, für alle drei dazu ${money(SG.VOLL_GELD)} und mehr Selbstvertrauen. Was du nicht schaffst, kostet nichts.</p>` : `<p class="gold"><b>Das Jahr ist vorbei. ${S.wette === 'gewonnen' ? '🎉 Du hast die Wette gewonnen!' : 'Diesmal hat Rudi die Wette gewonnen.'}</b></p>`}</div>
+    <div><div class="panel"><h3 style="margin-top:0">🎙️ Die Wette</h3><p>${wetteText(s)}</p><p>Rudi Feder vom Tennis-Blatt glaubt nicht an dich. Hast du am Jahresende genug Sterne, muss er einen Tag lang Ballkind spielen.</p>
+        <div class="kapitelliste">${SG.KAPITEL.map((C, i) => { const n = S.sterne[i - S.start]; return `<div class="${n != null ? 'ok' : i === S.kap ? 'jetzt' : 'dim'}">${n != null ? '⭐'.repeat(n) + '☆'.repeat(3 - n) : i === S.kap ? '👉' : i < S.start ? '–' : '🔒'} ${i + 1}. ${i <= S.kap ? esc(C.name) : '???'}</div>`; }).join('')}</div>
+        ${S.gewonnen + S.verloren ? `<p class="dim">Alle Wetten bisher: ${S.gewonnen} gewonnen, ${S.verloren} verloren</p>` : ''}</div>
+      <div class="panel kpi"><div><b>${S.aufgaben}</b><span>Match-Aufgaben geschafft</span></div></div>
+      <p class="dim klein">Bruno, dein Betreuer, und Rudi sind erfunden. Echte Spieler sagen in dieser Geschichte nie etwas.</p></div></div>`;
+}
+function saisonKarte() {
+  const S = season.profi.story, K = S.karten[0], T = SG.karte(season, K);
+  if (T.gold) sound.geschafft();
+  show(`<div class="panel modal kapitel"><div class="kapbild">${T.bild}</div><p class="center dim">${T.oben}</p><h2 class="${T.gold ? 'gold' : ''}">${esc(T.kopf)}</h2><p>${esc(T.text)}</p>
+    ${K.art === 'ende' ? zielZeilen(K.ziele) : K.art === 'anfang' && K.kap === S.kap ? zielZeilen(SG.ziele(season)) + `<p class="center dim klein">Jedes Ziel ist ein Stern. ${wetteText(season)}</p>` : ''}
+    ${T.lohn ? `<p class="center gold"><b>🎁 ${T.lohn}</b></p>` : ''}
+    ${K.art === 'anfang' && S.alt ? '<p class="dim klein">Neu in der Saison: eine Geschichte mit Kapiteln, einer Wette und Match-Aufgaben. Dein Spielstand bleibt, wie er ist.</p>' : ''}
+    <div class="center"><button class="primary" data-a="saisonKarteWeiter">Weiter ›</button></div></div>`);
+}
+actions.saisonKarteWeiter = () => { season.profi.story.karten.shift(); season.profi.story.alt = false; SE.saveSeason(season); renderSeason(); };
+
 function renderSeason() {
   const s = season, P = s.profi, me = SE.seasonPlayer(s), ich = SE.myRace(s), def = SE.nextTournament(s);
   const table = SE.raceTable(s);
@@ -2864,7 +2900,8 @@ function renderSeason() {
   const platz = PS.weltPlatz(s);
   // Wie weit ist es bis zur Finals-Linie (Platz 8)?
   const abstand = ich.rank <= SE.FINALS_PLAETZE ? `${(ich.points - neunter.points).toLocaleString('de-DE')} P. vor Platz 9` : `${(achter.points - ich.points).toLocaleString('de-DE')} P. bis Platz 8`;
-  const tabs = [['start', 'Saison'], ['planer', 'Saison-Planer'], ['zeitung', 'Zeitung & Rivalen'], ['team', 'Team & Sponsoren'], ['profi', 'Fähigkeiten & Körper' + (P.skillPoints >= PS.PLUS_KOSTET ? ' ●' : P.koerper || P.verletzung ? ' 🩹' : '')], ['race', 'ATP Race'], ['welt', 'Weltrangliste'], ['punkte', 'Punkte-Regeln']];
+  if (P.story && P.story.karten.length) return saisonKarte();        // ein Kapitel beginnt oder ist vorbei: zuerst die Karte zeigen
+  const tabs = [['start', 'Saison'], ['geschichte', 'Geschichte'], ['planer', 'Saison-Planer'], ['zeitung', 'Zeitung & Rivalen'], ['team', 'Team & Sponsoren'], ['profi', 'Fähigkeiten & Körper' + (P.skillPoints >= PS.PLUS_KOSTET ? ' ●' : P.koerper || P.verletzung ? ' 🩹' : '')], ['race', 'ATP Race'], ['welt', 'Weltrangliste'], ['punkte', 'Punkte-Regeln']];
   const ziele = (liste) => `<table class="ziele">${liste.map((z) => { const st = z.ok != null ? z : { ...z, ...PS.zielStand(s, z) };
     return `<tr><td>${st.ok ? '✅' : '⬜'}</td><td><b>${esc(z.text)}</b><br><small class="dim">${esc(st.stand)}</small></td><td class="num gold">${money(z.geld)}</td></tr>`; }).join('')}</table>`;
   let body = '';
@@ -2933,7 +2970,7 @@ function renderSeason() {
     }
     body = `${timelineHtml(s)}
       <div class="cols">
-        <div>${zwischen}${next}
+        <div>${zwischen}${next}${saisonKapitelHtml(s)}
           <div class="panel"><div class="kpi vier">
             <div><b>${platz}.</b><span>Weltrangliste <span class="${platz < P.startPlatz ? 'plus' : platz > P.startPlatz ? 'minus' : ''}">(Start: ${P.startPlatz}.)</span></span></div>
             <div><b>${ich.rank}.</b><span>ATP Race · ${ich.points.toLocaleString('de-DE')} Punkte</span></div>
@@ -2955,6 +2992,8 @@ function renderSeason() {
           <div class="panel"><h3 style="margin-top:0">ATP Race – Stand</h3>${raceHtml(s, true)}
           <div class="center" style="margin-top:10px"><button data-a="saison" data-v="race">Ganze Tabelle ›</button></div></div></div>
       </div>`;
+  } else if (saisonTab === 'geschichte') {
+    body = saisonGeschichteHtml(s);
   } else if (saisonTab === 'planer') {
     body = s.over ? '<div class="panel"><p class="dim">Die Saison ist vorbei. Im nächsten Jahr gibt es einen neuen Plan.</p></div>' : saisonPlanerHtml(s);
   } else if (saisonTab === 'zeitung') {
