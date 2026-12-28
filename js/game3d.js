@@ -315,8 +315,11 @@ export class Game3D {
     this.scene.add(G);
   }
 
+  // Einstellung „Kleine Turniere“: Vereinsanlage oder die alten Tribünen (gilt ab dem nächsten Stadion)
+  vereinSetzen(an) { this.stadium.vereinAus = !an; }
+
   loadVenue(def) {
-    const key = def.id + this.quality;
+    const key = def.id + this.quality + (this.stadium.vereinAus ? 't' : '');
     if (key === this.venueKey) return;
     this.venueKey = key;
     this.venue = def;

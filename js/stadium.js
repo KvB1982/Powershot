@@ -212,7 +212,7 @@ export class Stadium {
     this.scene.fog = new THREE.Fog(th.sky, 70, 190);
     const lader = new THREE.TextureLoader();
     // Ganz kleine Turniere und die Liga spielt man nicht im Stadion, sondern auf einer Vereinsanlage mit Vereinsheim (js/vereinsanlage.js)
-    const verein = !indoor && istVerein(def) && !this.ohneVerein;
+    const verein = !indoor && istVerein(def) && !this.vereinAus && !this.ohneVerein;      // vereinAus = Einstellung, ohneVerein = Datei fehlt
 
     const box = (w, h, d, color, x, y, z, opts = {}) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, roughness: opts.rough ?? 0.9, map: opts.map || null }));

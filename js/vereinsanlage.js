@@ -97,6 +97,7 @@ export async function vereinBauen(G, def, { quality, night }) {
   let zahl = 0;
   for (const c of def.city || '') zahl += c.charCodeAt(0);
   const s = zahl % 2 ? -1 : 1;
+  anlage.name = 'verein';
   anlage.scale.x = s;
   G.add(anlage);
   // Zuschauer: Familie, Freunde und Vereinsleute. Ein bisschen voller als auf den alten Tribünen, weil es hier viel weniger Plätze gibt.

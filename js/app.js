@@ -68,6 +68,7 @@ const settings = Object.assign({
   blick: 'tv',             // Blick auf den Platz im Match: 'tv' (wie im Fernsehen) oder 'nah' (dicht hinter dir)
   tempo: 'schnell',        // Spieltempo im Match: 'echt', 'schnell' oder 'turbo' (siehe TEMPO_MAL)
   stellKreis: 'an',        // Steuerung „Stellungsspiel“: grüner Kreis „hier stehst du gut“: 'an' oder 'aus'
+  verein: 'an',            // kleine Turniere: 'an' = Vereinsanlage mit Vereinsheim, 'aus' = die alten Beton-Tribünen
   schweif: 'aus',          // leuchtender Schweif hinter dem Ball: 'aus' oder 'an'
   einlauf: 'erst',         // Einlaufszene vor dem Match: 'erst' (ganz nur beim ersten Match in einem Stadion, sonst kurz), 'an' (immer ganz), 'kurz' (nur Steckbriefe) oder 'aus'
   spannung: 'an',          // Meldungen im Match („Breakball abgewehrt!“), Schwung-Streifen auf der Tafel, Punkt des Matches: 'an' oder 'aus'
@@ -117,6 +118,7 @@ game.setScharfAuto(settings.schaerfe !== 'fest');
 game.anlage.artSetzen(settings.gelaende);      // Steuerung auf dem Turniergelände: 'reit' = wie im Reitturnier, 'frei' = mit freier Kamera
 game.blick = settings.blick;
 game.schweifAn = settings.schweif === 'an';
+game.vereinSetzen(settings.verein !== 'aus');
 game.realFigures = settings.figures === 'echt';
 const controls = new Controls($('#touch'), $('#stick'));
 // Laufen mit der Kamera: kameraLauf rechnet (kamera.js), kameraBild holt das Bild und erkennt den Körper (kamerabild.js)
@@ -533,6 +535,7 @@ ${optionRow('Spieltempo', 'tempo', { echt: 'Echt', schnell: 'Schnell', turbo: 'T
       ${optionRow('Blick auf den Platz', 'blick', { tv: 'Wie im Fernsehen', nah: 'Nah am Spieler' })}
       <p class="dim" style="margin:6px 0 0;font-size:13px">Der Platz hat immer die echten Maße (23,77 m lang). „Wie im Fernsehen“ schaut von weit hinten und oben –
         beide Spieler sehen ähnlich groß aus. „Nah am Spieler“ ist der alte Blick: du bist groß, der Gegner klein.</p>
+${optionRow('Kleine Turniere', 'verein', { an: 'Vereinsanlage', aus: 'Tribünen' })}
 ${optionRow('Schweif am Ball', 'schweif', { aus: 'Aus', an: 'An' })}
       `)}
     ${setGruppe('gelaende', '🏟️ Turniergelände', S.gelaende === 'reit' ? 'Wie im Reitturnier' : 'Mit freier Kamera', `
@@ -570,6 +573,7 @@ actions.set = (v, el) => {
   if (game.anlage.an) anlageZeigen();
   game.blick = settings.blick;
   game.schweifAn = settings.schweif === 'an';
+  game.vereinSetzen(settings.verein !== 'aus');
   game.gutRingAn = settings.stellKreis !== 'aus';
   game.realFigures = settings.figures === 'echt';
   if (key === 'quality') game.loadVenue(D.tournamentById(menuVenue));
