@@ -40,6 +40,8 @@ einem Gerät, jeder mit eigenen Spielständen und eigener Steuerung, dazu Spiels
 
 Außerdem (Stand 28. Dezember 2026):
 
+- **Fehler verstehen:** Nach einem verlorenen Punkt steht kurz da, woran es lag, im Ergebnis die häufigsten Gründe mit einem Tipp
+  (Einstellungen → Match → „Fehler erklären“).
 - **Spannung im Match:** Meldungen bei Serien und Aufholjagden, ein Streifen mit den letzten acht Punkten, in der Karriere eine
   Match-Aufgabe zum Aussuchen, danach der „Punkt des Matches“ als Wiederholung (Einstellungen → Match → „Spannung im Match“).
 - **Vereinsanlage:** ITF-Turniere und die Liga spielt man vor einem Vereinsheim mit Terrasse, gebaut mit Blender

@@ -489,8 +489,8 @@ export class Game3D {
           self.zoneGroup.add(m);
         }
       },
-      trainingUpdate(tr, pts, ok) {
-        call('training', tr, pts, ok);
+      trainingUpdate(tr, pts, ok, grund) {
+        call('training', tr, pts, ok, grund);
         if (pts >= 3) { snd.coin(); snd.applause(0.4); }
       },
       trainingOver(tr) { call('trainingOver', tr); },

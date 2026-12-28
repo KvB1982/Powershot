@@ -35,6 +35,7 @@ node tools/profisaison.mjs       # Profileben im Saison-Modus: 45 Saisons über 
 node tools/spielzuege.mjs 30    # Taktische Spielzüge: Erkennen, Durchschauen, Lernen und Wirkung im Match (30 Matches Computer gegen Computer, dauert ein paar Minuten)
 node tools/geschichte.mjs       # Geschichte der Karriere, Rivale, Match-Aufgaben und Spannungs-Meldungen: künstliche Karrieren über 2 Jahre (etwa 22 Sekunden, `laut` erzählt eine Karriere)
 node tools/tagesaufgabe.mjs     # Herausforderung des Tages prüfen: Kalender, Serie mit Joker, Abzeichen, Matches ab einem Spielstand, Sterne mit künstlichen Spielern (etwa 40 Sekunden; `liste` zeigt die nächsten 30 Tage)
+node tools/fehler.mjs           # „Fehler verstehen“ prüfen: Texte, Rechnung und künstliche Spieler, von denen wir wissen, was sie falsch machen (5 Sekunden)
 node tools/labor.mjs            # Physik-Labor prüfen: Regler-Tabelle vollständig, Standard = wie ohne Labor (gleicher Zufall → gleiches Match), jeder Regler wirkt, alle Regler am Anschlag laufen durch, Speichern und eigene Stufen
 node tools/mocap.mjs            # Aufnahmen aus mocap/*.FBX in mocap/bewegungen.json umrechnen (--info zeigt nur an)
 node tools/gang.mjs ../Police-Quest/assets/modelle/polizist.glb   # Gehen und Sprinten aus Police Quest auf unsere Figur umrechnen → assets/gang.json (ansehen: http://localhost:8765/tools/gang.html)
@@ -375,6 +376,13 @@ Regel von Kristian für alle Reviews: **keine Funktion wegnehmen, höchstens etw
 - Matches ab einem Spielstand (0:2, Matchball gegen dich, Tiebreak): `startMatch({ start })` → `cfg.start` in `MatchScore`; der Rekorder schreibt ihn in den Kopf (`kopf.start`), damit „Punkt des Matches“ richtig zählt.
 - Zu Ende spielen zählt für die Serie, auch ohne Stern; der beste Versuch des Tages gilt, abgebrochene zählen nicht. Einmal in 7 gespielten Tagen darf ein Tag fehlen (Joker, `JOKER_ALLE`). 12 Abzeichen (`ABZEICHEN`), 15 Erfahrung je neuem Stern für die Karriere-Figur (`XP_JE_STERN`). Speicher `powershot.tag.v1` (je Profil); gibt es mehrere Profile, zeigt die Seite die Sterne der anderen von heute (`PR.liesAus`).
 - Geprüft: `tools/tagesaufgabe.mjs` und im Test-Browser (iPad-Format) Menü, Seite, ein Match ab 1:2 15:40 und die Zielübung bis zum Ergebnis – Punkte dafür gesetzt, nicht ausgespielt. **Nicht geprüft:** von Hand gespielt, echtes iPad, ob die Sterne für ein Kind passen (die künstlichen Spieler verpassen nie einen Ball und bekommen in den Matches fast immer 3). Alle Zahlen geschätzt.
+
+## Fehler verstehen (seit 29.12.2026, Schritt 2 aus dem Spielspaß-Konzept)
+
+- Nach einem verlorenen Punkt steht unter „Aus!“ ein kurzer Satz, woran es lag (`#msgTipp`, `hud.point`), bei der Ballmaschine kommt er nach „Daneben:“. Im Ergebnis: die vier häufigsten Gründe und ein Tipp (`.gruende` in `showResult`), aber erst, wenn einem dasselbe zweimal passiert ist. Einstellungen → Match → „Fehler erklären“ (`settings.fehler`, Standard `an`).
+- `js/fehler.js` (ohne three.js): `URSACHEN` = Tabelle der 17 Gründe (**ein neuer Grund ist ein Eintrag dort** und eine Zeile in `ursache` oder `schlagGrund`), `auswerten`. Die Zahlen kommen aus `buildShot` in `match.js`: `schlagInfo` merkt sich vor dem Zufall Ziel, Kraft, Strecken, Stellung, Nerven, Müdigkeit. Der Grund ist also das, was die Streuung wirklich groß gemacht hat; gab es nichts, steht ehrlich „Pech“ oder „starker Gegner“ da. Zu früh und zu spät weiß der Match-Rekorder, der dafür im Speicher mitläuft. Der Rekorder schreibt den Grund zu jedem Punkt (`ende.ursache`).
+- Am Spiel selbst ändert sich nichts: mit gleichem Zufall rechnen 12 Matches haargenau wie vorher.
+- Geprüft: `tools/fehler.mjs` (künstliche Spieler, deren Fehler wir kennen) und im Test-Browser Meldung und Ergebnis als Standbilder. **Nicht geprüft:** von Hand gespielt, echtes iPad, echte Uhr, ob die 2,3 Sekunden zum Lesen reichen. Alle Schwellen oben in der Datei sind geschätzt.
 
 ## Vereinsanlage aus Blender (seit 28.12.2026, Wunsch von Kristian: „den Konnektor zu Blender nutzen, um das Spiel sinnvoll zu verbessern“)
 

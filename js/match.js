@@ -1,6 +1,7 @@
 // Powershot – das laufende Match: Aufschlag, Ballwechsel, Regeln, Computergegner.
 // Diese Datei kennt keine Grafik. Sie meldet alles über "fx" an die Anzeige.
 
+import { ursache, schlagGrund } from './fehler.js';
 import { COURT as C, SURFACES, Ball, solveSafe, solveShot, solveBogen, predict, gauss } from './physics.js';
 import { MatchScore } from './rules.js';
 import { DIFFICULTY } from './data.js';
@@ -92,6 +93,8 @@ export class Match {
     this.zugEinrichten();
     // Match-Rekorder (js/rekorder.js): schreibt mit, was passiert. Meistens ist er aus (null) – dann kostet er nichts.
     this.rek = cfg.rekorder || null;
+    // Fehler verstehen (js/fehler.js): was deinen letzten Schlag schwer gemacht hat, und warum die verlorenen Punkte weg waren
+    this.schlagInfo = null; this.gruende = []; this.fehlBei = null;
     this.rekInfo = null;            // was der Rekorder zum nächsten Schlag wissen soll (Eingabe, Bedrängnis …)
     if (this.rek) this.rek.start(this);
   }
@@ -583,7 +586,7 @@ export class Match {
       raw = { ...ST.VON_ALLEIN, aim: -seite * 0.25, committed: true };
       if (N.q < 0.35) raw.type = 'slice';                        // schlecht gestellt: lieber mit Slice zurückschieben
     }
-    const o = { from, stretch: 0, volley, incoming: Math.hypot(b.vel.x, b.vel.y, b.vel.z), q: N.q, vorb: h ? ST.vorbereitung(gehalten, f) : 0.8 };
+    const o = { from, stretch: 0, volley, incoming: Math.hypot(b.vel.x, b.vel.y, b.vel.z), q: N.q, grund: N.grund, vorb: h ? ST.vorbereitung(gehalten, f) : 0.8 };
     const intent = this.humanIntent(p, raw, false);
     p.hilfe = false;
     if (this.rek) this.rekInfo = { raw, intent, stretch: 1 - N.q, volley, incoming: o.incoming };
@@ -677,9 +680,13 @@ export class Match {
     if (p.sicher > 0) sigma *= 1 - p.sicher;
     if (intent.schwung && p.isHuman) sigma *= 1 - (1 - R.uhrGenau) * (this.diff.uhrHilfe ?? 1);        // Schwung-Hilfe (siehe SCHWUNG_… in controls.js); auf Schwer und Profi hilft sie nur zum Teil (uhrHilfe)
     // Mental: Bei Breakball, Satzball und Matchball zittert die Hand – bei nervenstarken Spielern weniger.
-    if (this.mode === 'match' && !this.lernZug && this.score.wichtigerPunkt()) sigma *= 1 + NERVEN * (NERVEN_MITTE - p.men);
+    const nerven = this.mode === 'match' && !this.lernZug && this.score.wichtigerPunkt() ? NERVEN * (NERVEN_MITTE - p.men) : 0;
+    sigma *= 1 + nerven;
     // Ausdauer: Wer müde ist, trifft ungenauer.
     sigma *= 1 + MUEDE_STREUT * R.muede * p.muede;
+    // Fehler verstehen: merken, was du vorhattest und was es schwer gemacht hat (vor dem Zufall)
+    if (p.isHuman) this.schlagInfo = { x: tx, d: td, kraft: pw, streck: o.stretch || 0, muede: p.muede || 0, q: o.q ?? null, grund: o.grund || '', druck: p.druck || 0, nerven };
+    else this.chanceBall = !!intent.ruhig;          // der Computer schlägt einen bequemen Ball von dir
     tx += gauss() * sigma;
     td += gauss() * sigma * 1.3;
     if (p.isHuman && d.autoReturn && type !== 'serve') {   // Stufe "Leicht": deine Bälle bleiben drin
@@ -889,6 +896,7 @@ export class Match {
     if (this.state !== 'rally') return;
 
     if (e.n === 1) {
+      this.fehlBei = ok ? null : this.netHit ? 'netz' : Math.abs(e.x) > C.W ? 'breit' : 'lang';
       if (this.mode !== 'match' && hitter === 0) return this.trainingResult(e, ok);
       if (!ok) {
         if (b.isServe) return this.fault();
@@ -928,6 +936,18 @@ export class Match {
     }
   }
 
+  // Warum ging der Punkt verloren? Kennung aus URSACHEN (js/fehler.js)
+  warum(reason) {
+    const p = this.P.find((q) => q.isHuman), auf = this.rek && this.rek.punkte[this.rek.punkte.length - 1];
+    // Hat dein Schlag gefehlt, weiß der Rekorder, ob er zu früh oder zu spät kam
+    const v = auf ? auf.e.filter((e) => e.a === 'verpasst').pop() : null;
+    const id = ursache({ reason, fehl: this.fehlBei || 'netz', schlag: this.schlagInfo, hilfe: p.hilfe, chance: this.chanceBall,
+      verpasst: this.stell && p.missed ? 'weg' : v ? v.grund : p.missed ? 'keine_eingabe' : null, fehlte: p.plan ? p.plan.lack : 0, feld: C });
+    this.gruende.push(id);
+    if (auf && auf.ende) auf.ende.ursache = id;
+    return id;
+  }
+
   pointEnd(winner, reason) {
     if (this.state !== 'rally') return;
     const sc = this.score, loser = 1 - winner;
@@ -953,6 +973,7 @@ export class Match {
     this.P[loser].mood = events.includes('set') ? 'sad' : null;
     this.lastPoint = { winner, reason, events, rally: this.rally };
     if (this.rek) this.rek.punktEnde(this, winner, reason, events);
+    if (this.P[loser].isHuman && !this.lernZug) this.lastPoint.grund = this.warum(reason);
     this.wechselPruefen = true;     // nach diesem Punkt darf next() einmal nach dem Seitenwechsel schauen
     this.fx.point(this.lastPoint);
   }
@@ -1268,7 +1289,7 @@ export class Match {
     if (pts > 2) tr.treffer = (tr.treffer || 0) + 1;   // … und so viele in einem Zielfeld
     tr.done++;
     if (this.rek) this.rek.notiz('training', { punkte: pts, drin: !!ok });
-    this.fx.trainingUpdate(tr, pts, ok);
+    this.fx.trainingUpdate(tr, pts, ok, !ok && this.mode === 'ballmaschine' && this.schlagInfo ? schlagGrund(this.schlagInfo, this.fehlBei || 'netz', C) : null);
     this.state = 'feedWait';
     this.timer = 1.3;
   }

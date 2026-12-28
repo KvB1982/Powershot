@@ -36,6 +36,7 @@ import * as AB from './ausbau.js';
 import * as PL from './planer.js';
 import * as GS from './geschichte.js';
 import * as TG from './tagesaufgabe.js';
+import { URSACHEN, auswerten as fehlerAuswerten } from './fehler.js';
 import { Spannung, AUFGABEN as MATCH_AUFGABEN, LOHN as AUFGABEN_LOHN, STREIFEN, besterPunkt } from './spannung.js';
 import * as SE from './season.js';
 import * as PS from './profisaison.js';
@@ -73,6 +74,7 @@ const settings = Object.assign({
   schweif: 'aus',          // leuchtender Schweif hinter dem Ball: 'aus' oder 'an'
   einlauf: 'erst',         // Einlaufszene vor dem Match: 'erst' (ganz nur beim ersten Match in einem Stadion, sonst kurz), 'an' (immer ganz), 'kurz' (nur Steckbriefe) oder 'aus'
   spannung: 'an',          // Meldungen im Match („Breakball abgewehrt!“), Schwung-Streifen auf der Tafel, Punkt des Matches: 'an' oder 'aus'
+  fehler: 'an',            // nach einem verlorenen Punkt kurz sagen, woran es lag: 'an' oder 'aus' (js/fehler.js)
   rekorder: 'aus',         // Match-Rekorder: 'aus' oder 'an' (schreibt jedes Match mit, siehe js/rekorder.js)
 }, (() => { try { return JSON.parse(localStorage.getItem(SET_KEY)) || {}; } catch (e) { return {}; } })());
 // Welche Spielzüge hast du schon gelernt? { id: { t: im Training geschafft, m: im Match geschafft } }
@@ -291,6 +293,7 @@ actions.neuImSpiel = () => {
       <p><b>Schwierigkeit:</b> ${Object.keys(STUFE_TEXT).map((k) => `<b>${D.DIFFICULTY[k].name}</b> – ${STUFE_TEXT[k]}`).join(' ')}</p>
       <p><b>Physik-Labor</b> (ganz unten im Hauptmenü): Für Tüftler. Mit Schiebereglern stellst du ein, wie schnell der Ball ist, wie hoch er springt, wie stark der Gegner ist – und probierst es gleich aus. Was dir gefällt, speicherst du als eigene Stufe für das Freie Spiel und das Training.</p>
       <p><b>Geschichte in der Karriere:</b> Deine Karriere hat sieben Kapitel mit je drei Zielen und einer Belohnung. Kalle, dein Trainer aus dem Verein, stellt dir vor jedem Match drei Aufgaben zur Auswahl. Und dann ist da noch dein Rivale: Er wird mit dir zusammen besser. Alles steht im Reiter „Geschichte“.</p>
+      <p><b>Fehler erklären:</b> Hast du einen Punkt verloren, steht kurz da, woran es lag, zum Beispiel „zu nah an die Seitenlinie gezielt“. Im Ergebnis siehst du, was am häufigsten war, und bekommst einen Tipp.</p>
       <p><b>Spannung im Match:</b> Der Streifen unter dem Spielstand zeigt, wer die letzten Punkte gemacht hat (gelb = du). Nach dem Match kannst du dir mit „▶ Punkt des Matches“ den schönsten Ballwechsel noch einmal ansehen. Aus: Einstellungen → Match.</p>
       <p><b>Einlaufen vor dem Match:</b> In einem neuen Stadion kommen die Spieler herein und schlagen sich ein, danach siehst du nur noch kurz die Steckbriefe. Antippen springt weiter. Ändern: Einstellungen → Match.</p>
       <p><b>Schiedsrichter und Publikum:</b> Der Schiedsrichter sagt den Spielstand auf Englisch an wie im Fernsehen, die Linienrichter rufen „Out!“. Das Publikum reagiert auf den Punkt. Lautstärke, Deutsch oder ganz aus: Einstellungen → Ton.</p>
@@ -583,6 +586,8 @@ actions.settings = (v) => {
       ${optionRow('Taktische Spielzüge', 'spielzuege', { aus: 'Aus', an: 'An' })}
       <p class="dim" style="margin:6px 0 0;font-size:13px">Mit „An“ zählen im Match die Spielzüge, die du im Training gelernt hast (${SZ.gelerntAnzahl(zugSpeicher)} von ${SZ.ZUG_IDS.length}).
         Ein richtig gespielter Spielzug setzt den Gegner unter Druck. Auch der Computer spielt dann seine Lieblings-Spielzüge.</p>
+      ${optionRow('Fehler erklären', 'fehler', { an: 'An', aus: 'Aus' })}
+      <p class="dim" style="margin:6px 0 0;font-size:13px">Nach einem verlorenen Punkt steht kurz da, woran es lag. Im Ergebnis siehst du, was am häufigsten war, und was du ändern kannst.</p>
       ${optionRow('Spannung im Match', 'spannung', { an: 'An', aus: 'Aus' })}
       <p class="dim" style="margin:6px 0 0;font-size:13px">Meldungen wie „Breakball abgewehrt!“, der Streifen mit den letzten Punkten auf der Tafel und nach dem Match der „Punkt des Matches“ zum Anschauen. Ball und Gegner werden davon nicht anders.</p>
 ${optionRow('Spieltempo', 'tempo', { echt: 'Echt', schnell: 'Schnell', turbo: 'Turbo' })}
@@ -3153,7 +3158,7 @@ function startMatch(o) {
   // Jedes andere Match rechnet mit den Standardwerten – auch wenn im Labor gerade etwas verstellt ist.
   const lab = o.labor || null;
   if (lab) RG.setze(lab.werte); else RG.standard();
-  rekStart(o, mode === 'match' && !lernen && settings.spannung === 'an');
+  rekStart(o, mode === 'match' && !lernen && (settings.spannung === 'an' || settings.fehler === 'an'));
   match = new Match({
     rekorder: rek,
     players: [o.me, o.opp], human: 0, surface: o.def.surface, difficulty: lab ? lab.basis : o.difficulty || settings.difficulty,
@@ -3295,8 +3300,10 @@ const hud = {
       hud.update();
     }
     $('#msgHead').textContent = head; $('#msgSub').textContent = sub;
+    const grund = settings.fehler === 'an' && info && !session.wiedergabe && URSACHEN[info.grund];
+    $('#msgTipp').textContent = grund ? `${grund.bild} ${grund.kurz}` : '';
     $('#msg').classList.add('on');
-    msgTimer = 1.9;
+    msgTimer = grund ? 2.3 : 1.9;        // zum Lesen etwas länger
   },
   message(text, kind) {
     if (!text) return;
@@ -3317,7 +3324,7 @@ const hud = {
     s.textContent = (stark >= 0.6 ? '🔥 ' : '') + kmh + ' km/h'; s.classList.add('on');
     speedTimer = 1.1;
   },
-  training(tr, pts, ok) {
+  training(tr, pts, ok, grund) {
     if (tr.lernen) {
       // Spielzug-Training: Jeder geschaffte Spielzug wird sofort gemerkt
       $('#trainBox').innerHTML = `${tr.score}-mal geschafft<small>Versuch ${Math.min(tr.done + 1, tr.balls)} von ${tr.balls} · ${SZ.lernenOft}-mal geschafft = gelernt</small>`;
@@ -3329,7 +3336,7 @@ const hud = {
       return;
     }
     $('#trainBox').innerHTML = `${tr.score} Punkte<small>Ball ${Math.min(tr.done + 1, tr.balls)} von ${tr.balls} · Gelb = 5, Blau = 3</small>`;
-    if (pts !== undefined) hud.message(ok ? (pts >= 3 ? `Zielfeld! +${pts}` : `Im Feld +${pts}`) : 'Daneben', pts >= 3 ? 'info' : ok ? '' : 'warn');
+    if (pts !== undefined) hud.message(ok ? (pts >= 3 ? `Zielfeld! +${pts}` : `Im Feld +${pts}`) : settings.fehler === 'an' && URSACHEN[grund] ? `Daneben: ${URSACHEN[grund].kurz}` : 'Daneben', pts >= 3 ? 'info' : ok ? '' : 'warn');
   },
   // Im Match ist ein Spielzug fertig geworden (deiner oder der des Gegners)
   spielzug(info) {
@@ -3518,6 +3525,7 @@ function showResult(r) {
   }
   const sc = r.score, won = sc.winner === 0, n = session.names, st = sc.stats;
   const line = (label, f) => `<tr><td class="num">${f(st[0])}</td><td class="center dim">${label}</td><td>${f(st[1])}</td></tr>`;
+  const gruende = settings.fehler === 'an' && match ? fehlerAuswerten(match.gruende || []) : { zeilen: [], tipp: null };
   const res = { won, score: sc.sets.map((s) => `${s[0]}:${s[1]}`).join(' '), setDiff: Math.abs(sc.setsWon[0] - sc.setsWon[1]), stats: st, spannung: session.spannung || null };
   const S = session.spannung, A = S && S.stand();
   const schoen = settings.spannung === 'an' && punktAufnahme ? besterPunkt(punktAufnahme) : -1;        // der Punkt des Matches
@@ -3531,6 +3539,7 @@ function showResult(r) {
       ${line('1. Aufschlag im Feld', (s) => (s.firstTotal ? Math.round(100 * s.firstIn / s.firstTotal) + ' %' : '–'))}
       ${session.mitZuegen ? `<tr><td class="num">${session.zuege[0]}</td><td class="center dim">Spielzüge</td><td>${session.zuege[1]}</td></tr>` : ''}</table>
     <p class="center warum">💡 ${esc(warumText(st, won, n[1], hilfen))}</p>
+    ${gruende.zeilen.length ? `<div class="gruende"><b>So gingen Punkte verloren</b><div>${gruende.zeilen.slice(0, 4).map((z) => `<span class="${z.eigen ? '' : 'dim'}">${z.bild} ${z.n}-mal ${esc(z.name)}</span>`).join('')}</div>${gruende.tipp ? `<p>👉 ${esc(gruende.tipp.tipp)}</p>` : ''}</div>` : ''}
     ${A ? `<p class="center ${A.geschafft ? 'plus' : 'dim'}">🎯 Match-Aufgabe „${esc(A.kurz)}“: ${A.geschafft ? '<b>geschafft!</b>' : `nicht geschafft (${A.stand} von ${A.ziel})`}</p>` : ''}
     ${o.labor ? `<p class="center dim">🔧 Gespielt mit eigenen Reglern aus dem Physik-Labor${o.labor.name ? ' (Stufe „' + esc(o.labor.name) + '“)' : ''}: ${LB.anzahl(o.labor)} verstellt.</p>` : ''}
     ${hilfen ? `<p class="center dim">🤝 ${hilfen}-mal hat das Spiel für dich geschlagen (Hilfs-Schlag der Stufe „Leicht“). Je öfter du selbst schlägst, desto mehr Punkte machst du.</p>` : ''}
