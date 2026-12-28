@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { COURT as C, netHeightAt } from './physics.js';
 import { ladeRequisiten, requisit } from './requisiten.js';
+import { istVerein, vereinBauen } from './vereinsanlage.js';
 
 const RUN_X = 10.5;     // Auslauf seitlich (halbe Breite der Arena-Fläche)
 const RUN_Z = 19.5;     // Auslauf hinten
@@ -210,6 +211,8 @@ export class Stadium {
     this.scene.background = new THREE.Color(th.sky);
     this.scene.fog = new THREE.Fog(th.sky, 70, 190);
     const lader = new THREE.TextureLoader();
+    // Ganz kleine Turniere und die Liga spielt man nicht im Stadion, sondern auf einer Vereinsanlage mit Vereinsheim (js/vereinsanlage.js)
+    const verein = !indoor && istVerein(def) && !this.ohneVerein;
 
     const box = (w, h, d, color, x, y, z, opts = {}) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, roughness: opts.rough ?? 0.9, map: opts.map || null }));
@@ -229,7 +232,7 @@ export class Stadium {
     };
 
     // --- Boden und Platz ---
-    flat(400, 400, shade(th.outer, 0.35), 0, -0.02, 0);
+    flat(400, 400, verein ? 0x5d7f42 : shade(th.outer, 0.35), 0, -0.02, 0);       // um die Vereinsanlage herum ist Wiese
     const outerTex = surfaceTexture(def.surface, th.outer); outerTex.repeat.set(6, 10);
     const aussen = flat(RUN_X * 2, RUN_Z * 2, 0, 0, 0, 0, outerTex);
     const courtTex = surfaceTexture(def.surface, th.court); courtTex.repeat.set(4, 8);
@@ -354,7 +357,7 @@ export class Stadium {
     bande(RUN_X * 2, 0.3, 0, -RUN_Z, 4); bande(RUN_X * 2, 0.3, 0, RUN_Z, 6);
 
     // --- Tribünen ---
-    const rows = quality === 'niedrig' ? 9 : 14;
+    const rows = verein ? 0 : quality === 'niedrig' ? 9 : 14;      // auf der Vereinsanlage gibt es keine Beton-Stufen
     const stepD = 0.95, stepH = 0.5;
     const seatCol = th.seats;
     const beton = new THREE.Color(0x8d9096).lerp(new THREE.Color(seatCol), 0.25);     // die Stufen sind aus Beton
@@ -392,14 +395,14 @@ export class Stadium {
       G.add(flaeche, lehne);
     }
     // Geländer oben auf der Bande, vor der ersten Reihe
-    for (const s of [-1, 1]) {
+    for (const s of verein ? [] : [-1, 1]) {
       box(0.06, 0.06, RUN_Z * 2 + 1.2, 0xd8dce2, s * (RUN_X + 0.15), wallH + 0.45, 0, { rough: 0.4 });
       box(RUN_X * 2 + 1.2, 0.06, 0.06, 0xd8dce2, 0, wallH + 0.45, s * (RUN_Z + 0.15), { rough: 0.4 });
     }
-    const topY = wallH + rows * stepH, topOff = 0.6 + rows * stepD;
+    const topY = wallH + rows * stepH, topOff = verein ? -2.4 : 0.6 + rows * stepD;
     // Oberer Rand der Arena: eine Wand, daran ein leuchtendes Werbeband
     const randX = RUN_X + topOff + 0.6, randZ = RUN_Z + topOff + 0.6;
-    for (const s of [-1, 1]) {
+    for (const s of verein ? [] : [-1, 1]) {
       box(1.2, 2.2, randZ * 2 + 1.2, shade(th.wall, 0.7), s * randX, topY + 1.1, 0);
       box(randX * 2 + 1.2, 2.2, 1.2, shade(th.wall, 0.7), 0, topY + 1.1, s * randZ);
       const led = (w, x, z, drehY, start) => {
@@ -434,18 +437,19 @@ export class Stadium {
 
     // --- Flutlicht-Masten: abends leuchten sie, am Tag sind die Lampen aus ---
     if (!indoor) {
-      const mastH = topY + (gross ? 17 : 12);
+      const mastH = verein ? 9 : topY + (gross ? 17 : 12);
       const lampenBild = lampenTexture(night), schein = night ? scheinTexture() : null;
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
         const mx = sx * (RUN_X + topOff + 4), mz = sz * (RUN_Z + topOff + 4);
         // Der Mast wird nach oben dünner
-        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.5, mastH, 8), new THREE.MeshStandardMaterial({ color: 0x8a9098, roughness: 0.5, metalness: 0.3 }));
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(verein ? 0.08 : 0.22, verein ? 0.16 : 0.5, mastH, 8), new THREE.MeshStandardMaterial({ color: 0x8a9098, roughness: 0.5, metalness: 0.3 }));
         mast.position.set(mx, mastH / 2, mz);
         G.add(mast);
         // Oben der Kopf: ein Rahmen mit drei Reihen Lampen, zum Platz geneigt
         const kopf = new THREE.Group();
         kopf.position.set(mx, mastH + 0.6, mz);
         kopf.lookAt(0, 0, 0);
+        if (verein) kopf.scale.setScalar(0.45);       // kleine Anlage, kleine Lampen
         for (let r = 0; r < 3; r++) {
           const reihe = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.15), new THREE.MeshBasicMaterial({ map: lampenBild, fog: false }));
           reihe.position.set(0, (r - 1) * 1.3, 0.16);
@@ -457,7 +461,7 @@ export class Stadium {
         if (schein) {
           const s2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: schein, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.9 }));
           s2.position.set(mx * 0.985, mastH + 0.6, mz * 0.985);
-          s2.scale.set(16, 16, 1);
+          s2.scale.set(verein ? 8 : 16, verein ? 8 : 16, 1);
           G.add(s2);
         }
       }
@@ -483,7 +487,16 @@ export class Stadium {
     // Bei kleinen Turnieren sitzen nur wenige Leute auf der Tribüne (def.zuschauer, 1 = voll)
     const fill = (quality === 'niedrig' ? 0.45 : 0.86) * (def.zuschauer ?? 1);
     const people = seats.filter(() => Math.random() < fill);
-    this.zuschauerBauen(G, people, night);
+    if (!verein) this.zuschauerBauen(G, people, night);
+    else {
+      this.zuschauerWerte = null;
+      vereinBauen(G, def, { quality, night }).then((sitze) => {
+        if (this.group !== G) return;                 // inzwischen wurde ein anderes Stadion gebaut
+        if (sitze) { this.zuschauerBauen(G, sitze, night); return; }
+        this.ohneVerein = true;                       // Datei fehlt (kein Internet): dann eben wieder die alten Tribünen
+        this.build(def, quality);
+      });
+    }
 
     // --- Große Anzeigetafel am hinteren Ende ---
     this.boardTex = new THREE.CanvasTexture(this.boardCanvas);
@@ -491,7 +504,12 @@ export class Stadium {
     const board = new THREE.Mesh(new THREE.PlaneGeometry(11, 5.5), new THREE.MeshBasicMaterial({ map: this.boardTex }));
     board.position.set(0, topY + 5.2, -(RUN_Z + topOff + 0.4));
     G.add(board);
-    box(11.6, 6.1, 0.4, 0x111318, 0, topY + 5.2, -(RUN_Z + topOff + 0.7));
+    if (verein) {
+      // Auf der Vereinsanlage: eine kleine Tafel auf zwei Pfosten, links hinter der Bande
+      board.scale.setScalar(0.23); board.position.set(-7.6, 1.76, -(RUN_Z + 0.35));
+      box(2.7, 1.42, 0.1, 0x1f3a2a, -7.6, 1.76, -(RUN_Z + 0.42));
+      for (const dx of [-1.1, 1.1]) box(0.09, 1.1, 0.09, 0x1f3a2a, -7.6 + dx, 0.55, -(RUN_Z + 0.42));
+    } else box(11.6, 6.1, 0.4, 0x111318, 0, topY + 5.2, -(RUN_Z + topOff + 0.7));
     this.setBoard([def.name, def.city], '');
 
     // --- Halle: Decke mit Stahlträgern und Reihen von Lampen ---
