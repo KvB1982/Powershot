@@ -1,6 +1,6 @@
 // Powershot – Aufgaben vom Team für den Turniertag (nur Regeln und Zahlen, kein three.js).
 //
-// Dein Team (Trainer, Fitnesstrainerin, Physio, Managerin) gibt dir an jedem Turniertag Aufgaben:
+// Dein Team (Trainer, Fitnesstrainer, Physio, Managerin) gibt dir an jedem Turniertag Aufgaben:
 //   VOR dem Match  = 3 Aufgaben (bei Turnieren über zwei Wochen 4), zum Beispiel Warmmachen, Einschlagen, Besaiter
 //   NACH dem Match = 2 Aufgaben (nur wenn du gewonnen hast und das Turnier weitergeht), zum Beispiel Dehnen und Presse
 // Für jede Aufgabe gehst du auf dem Turniergelände zu einem Ort und spielst dort ein kleines Spiel.
@@ -19,8 +19,8 @@ import { stufeVon, freieFenster, fensterVon, ZEIT_FENSTER, TAG_FANS_MAX, AUTOGRA
 // Wer gibt die Aufgabe? name = mit eigenem Team · allein = solange du noch niemanden angestellt hast
 export const TEAM = {
   trainer: { bild: '🧢', name: 'Dein Trainer', allein: 'Dein Trainingsplan' },
-  fitness: { bild: '💪', name: 'Deine Fitnesstrainerin', allein: 'Dein Fitness-Plan' },
-  physio: { bild: '🩹', name: 'Deine Physiotherapeutin', allein: 'Dein Dehn-Plan' },
+  fitness: { bild: '💪', name: 'Dein Fitnesstrainer', allein: 'Dein Fitness-Plan' },
+  physio: { bild: '🩹', name: 'Dein Physiotherapeut', allein: 'Dein Dehn-Plan' },
   manager: { bild: '📱', name: 'Deine Managerin', allein: 'Die Turnierleitung' },
 };
 // Wie heißt der, der die Aufgabe gibt – bei diesem Spielstand?

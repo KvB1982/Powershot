@@ -80,7 +80,7 @@ function mischJ(a, b, t) {
 }
 
 // ---------- Aussehen der anderen Figuren ----------
-const TRAINERIN = { skin: 0xeac09a, hair: 0x5a4028, shirt: 0xe86a9a, shorts: 0x27324d, head: 'none', shoes: 0xffffff, racket: 0x202020, model: 'f' };
+const COACH = { skin: 0xeac09a, hair: 0x5a4028, shirt: 0xe0762a, shorts: 0x27324d, head: 'none', shoes: 0xffffff, racket: 0x202020, model: 'f' };
 const PHYSIO = { skin: 0xe2b48c, hair: 0x2b1d14, shirt: 0x2aa6a0, shorts: 0x20262e, head: 'none', shoes: 0xf2f2f2, racket: 0x202020, model: 'd' };
 const KOCH = { skin: 0xf0c8a0, hair: 0x3a2a1c, shirt: 0xf6f6f2, shorts: 0x30343c, head: 'none', shoes: 0x202020, racket: 0x202020, model: 'a' };
 const KINDER = [
@@ -448,11 +448,11 @@ const DEHN = [
 ];
 
 // =====================================================================
-// Warmmachen: links die Trainerin, rechts du – auf dem Trainingsplatz
+// Warmmachen: links der Trainer, rechts du – auf dem Trainingsplatz
 // =====================================================================
 SZENEN.nachmachen = (B) => {
   const T = B.platz({ bankX: 4.3 });
-  const tr = new Puppe(B, TRAINERIN, { x: -0.95, flink: 18 }), ich = new Puppe(B, B.look, { x: 0.95, flink: 18 });
+  const tr = new Puppe(B, COACH, { x: -0.95, flink: 18 }), ich = new Puppe(B, B.look, { x: 0.95, flink: 18 });
   // ein paar Hütchen und eine Koordinationsleiter – wie beim echten Aufwärmen
   for (const [x, z] of [[-2.6, 0.9], [-2.1, 1.5], [2.5, 1.2], [3.0, 0.5]]) T.Z(0xff7a2a, [z, -x, 0.11], 0.11, 0.22, 'h', { oben: 0.02, ecken: 14 });
   for (let i = 0; i < 6; i++) T.K(0xe8f04a, [1.9, -(-1.1 + i * 0.44), 0.006], [0.5, 0.03, 0.012], { schatten: false });
@@ -578,7 +578,7 @@ SZENEN.kraft = (B) => {
 };
 
 // =====================================================================
-// Massage: Du liegst auf der Liege, die Physiotherapeutin lockert die harten Stellen
+// Massage: Du liegst auf der Liege, der Physiotherapeut lockert die harten Stellen
 // =====================================================================
 SZENEN.massage = (B) => {
   B.raum({
@@ -607,7 +607,7 @@ SZENEN.massage = (B) => {
     stellen() { return stellen3().map((p) => B.bildOrt(ich.welt(p))); },
     zeige(z, dt) {
       ich.setze({ ...lage, hip: [-0.25, 0, 0.835 + 0.004 * Math.sin(B.zeit * 1.5)] }, dt);
-      // Die Hände der Physiotherapeutin folgen deinem Finger; sonst warten sie über der nächsten harten Stelle
+      // Die Hände vom Physiotherapeuten folgen deinem Finger; sonst warten sie über der nächsten harten Stelle
       let ziel = null;
       if (z.zeiger) ziel = B.ebene(z.zeiger[0], z.zeiger[1], { y: 0.99 });
       else if (z.wo) ziel = B.ebene(z.wo[0], z.wo[1], { y: 1.08 });
@@ -869,7 +869,7 @@ SZENEN.presse = (B) => {
 };
 
 // =====================================================================
-// Tennis-Quiz: Die Trainerin steht an der Taktik-Tafel, du sitzt auf der Bank
+// Tennis-Quiz: Der Trainer steht an der Taktik-Tafel, du sitzt auf der Bank
 // =====================================================================
 SZENEN.quiz = (B) => {
   const T = B.raum({ wand: 0x3f5a7a, wand2: 0x385170, streifen: 0xe8f04a, bodenBild: holzBoden, bodenWdh: [5, 4], tief: -1.7, fenster: [[4.6, 1.5]], poster: [[-4.4, 2.1, 0.8, poster('#1d6b4a', '🏆', 'WISSEN')]], moebel: [{ art: 'pflanze', x: -3.0 }, { art: 'regal', x: 6.3 }], licht: { hell: 1.5, stark: 2.1, von: [2.5, 6, 5] } });
@@ -879,7 +879,7 @@ SZENEN.quiz = (B) => {
   T.K(0xb9bec6, [-1.6, 0.25, 1.5], [0.04, 1.78, 1.36], { metall: 0.5, schatten: false }); T.K(0xb9bec6, [-1.53, 0.25, 0.84], [0.1, 1.5, 0.03], { metall: 0.5 });
   // Bank
   T.K(HOLZ, [-0.45, -1.75, 0.45], [0.42, 1.5, 0.05]); for (const s of [-0.6, 0.6]) T.K(EISEN, [-0.45, -1.75 + s, 0.22], [0.38, 0.05, 0.44]);
-  const tr = new Puppe(B, TRAINERIN, { x: -1.5, z: -0.85, face: 0.35, flink: 6 }), ich = new Puppe(B, B.look, { x: 1.75, z: -0.45, face: -0.5, flink: 7 });
+  const tr = new Puppe(B, COACH, { x: -1.5, z: -0.85, face: 0.35, flink: 6 }), ich = new Puppe(B, B.look, { x: 1.75, z: -0.45, face: -0.5, flink: 7 });
   return {
     kamera: [[0.2, 1.4, 4.9], [0.1, 1.08, 0], 24],
     zeige(z, dt) {

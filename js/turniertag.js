@@ -47,7 +47,7 @@ export const TAETIGKEITEN = {
   kraft: { name: 'Krafttraining', ab: 1, frische: -9, kraft: true,
     text: 'Gewichte, Sprünge, Medizinball. Du lernst viel dazu – aber so kurz vor dem Match macht es müde.',
     fehlt: 'Bei so kleinen Turnieren gibt es keinen Kraftraum. Die Tür ist zu.' },
-  physio: { name: 'Massage und Tapen', ab: 1, frische: 10, text: 'Die Physiotherapeutin lockert deine Beine und klebt ein Tape auf die Schulter.',
+  physio: { name: 'Massage und Tapen', ab: 1, frische: 10, text: 'Der Physiotherapeut lockert deine Beine und klebt ein Tape auf die Schulter.',
     fehlt: 'Hier gibt es keinen Physio. Du musst dich selbst dehnen.' },
   // Im Restaurant suchst du dir selbst aus, was du isst (siehe ESSEN) – nicht alles ist vor einem Match gut.
   essen: { name: 'Etwas essen', ab: 2, wahl: 'essen', text: 'Das Buffet ist riesig. Was nimmst du?',
@@ -140,7 +140,7 @@ export const FRAGEN = [
     ['patzig', 'Zählen Sie lieber meine Asse.'],
     ['witzig', 'Ich wollte nur testen, ob das Netz noch hält.']] },
   { frage: 'Wie wichtig ist Ihnen Ihr Team?', antworten: [
-    ['witzig', 'Sehr! Ohne meine Physiotherapeutin käme ich morgens nicht aus dem Bett.'],
+    ['witzig', 'Sehr! Ohne meinen Physiotherapeuten käme ich morgens nicht aus dem Bett.'],
     ['nett', 'Ohne mein Team wäre ich nicht hier. Jeder Sieg gehört uns allen.'],
     ['patzig', 'Auf dem Platz stehe am Ende nur ich.']] },
   { frage: 'Was sagen Sie den Ballkindern, die heute so schnell gerannt sind?', antworten: [
@@ -366,7 +366,7 @@ export function tun(c, ort, def, spiel) {
     c.frische = Math.max(0, Math.min(100, c.frische + T.frische));
     bringt.push(`Frische ${T.frische > 0 ? '+' : '−'}${Math.abs(T.frische)}`);
   }
-  // Die Physiotherapeutin behandelt auch, was gerade zwickt
+  // Der Physiotherapeut behandelt auch, was gerade zwickt
   if (ort === 'physio' && c.koerper) { const teil = c.koerper.teil; ausheilen(c); bringt.push(`Deine Beschwerden sind weg (${teil}).`); }
   if (T.bonus && Object.keys(T.bonus).length) {
     for (const k in T.bonus) t.bonus[k] = (t.bonus[k] || 0) + T.bonus[k];

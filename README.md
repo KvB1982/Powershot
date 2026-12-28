@@ -29,7 +29,8 @@ bekommt man es als Vollbild-App.
 | **Freies Spiel** | Einen der Top 200 der Weltrangliste wählen (Stand 16. November 2026), Gegner und Stadion aussuchen. |
 | **Turnier** | Ein einzelnes Turnier mit einem Profi durchspielen. |
 | **Saison** | Einen echten Profi aussuchen und mit ihm das Jahr spielen. Für jedes Ergebnis gibt es Punkte im ATP Race (echte ATP-Punkte je Runde). Die besten 8 fahren zu den ATP Finals. Mit Zeitleiste, Race-Tabelle und Turnierbaum. |
-| **Karriere** | Eigenen Spieler erstellen und ungefähr auf Platz 2000 mit 4.000 $ starten. 52 Wochen nach dem echten ATP-Kalender: kleine ITF-Turniere, Challenger, ATP 250/500, Masters, Grand Slams. Weltrangliste nach ATP-Regeln, Geld, Reisen, Ausrüstung, Team, Turniertage auf dem Gelände. Dazu eine Geschichte in sieben Kapiteln mit Trainerin Clara und einem Rivalen, der mit dir aufsteigt. |
+| **Herausforderung des Tages** | Jeden Tag eine kleine Aufgabe (Zielübung, Aufholjagd, Matchball abwehren, Tiebreak, Mini-Spiel, Quiz), für alle dieselbe. Bis zu 3 Sterne, eine Serie mit Joker und Abzeichen. |
+| **Karriere** | Eigenen Spieler erstellen und ungefähr auf Platz 2000 mit 4.000 $ starten. 52 Wochen nach dem echten ATP-Kalender: kleine ITF-Turniere, Challenger, ATP 250/500, Masters, Grand Slams. Weltrangliste nach ATP-Regeln, Geld, Reisen, Ausrüstung, Team, Turniertage auf dem Gelände. Dazu eine Geschichte in sieben Kapiteln mit deinem Vereinstrainer Kalle (oder Trainerin Clara) und einem Rivalen, der mit dir aufsteigt. |
 | **Erste Schritte** | Vier kurze Lektionen für den Anfang: Ball treffen, Zielen, Aufschlag, erstes Match. Wird beim ersten Start angeboten. |
 | **Training** | Ballmaschine (Zielfelder treffen) und Aufschlagtraining. In der Karriere bringt Training Erfahrung. |
 

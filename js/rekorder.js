@@ -49,6 +49,7 @@ export class Rekorder {
     K.belag = c.surface || 'hard';
     K.saetze = c.sets; K.spiele = c.games;
     K.ersterAufschlag = m.score.server;
+    if (m.cfg.start) K.start = m.cfg.start;       // das Match begann mittendrin (Herausforderung des Tages)
     K.mensch = c.human;
     K.spieler = m.P.map((p) => ({
       name: p.data.name, kurz: p.data.short, platz: p.data.rank, hand: p.hand, mensch: p.isHuman,

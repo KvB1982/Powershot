@@ -26,7 +26,7 @@ export class Wiedergabe {
     this.cfg = { finale: false, lernen: null, controlMode: K.steuerung, assist: K.laufhilfe };
     this.mode = K.modus === 'spielzug' ? 'match' : K.modus || 'match';
     this.surface = SURFACES[K.belag] || SURFACES.hard;
-    this.score = new MatchScore({ sets: K.saetze, games: K.spiele, firstServer: K.ersterAufschlag || 0 });
+    this.score = new MatchScore({ sets: K.saetze, games: K.spiele, firstServer: K.ersterAufschlag || 0, start: K.start });
     this.P = [0, 1].map((i) => {
       const s = (K.spieler || [])[i] || {}, dz = i === 0 ? 1 : -1;
       return {
@@ -65,7 +65,7 @@ export class Wiedergabe {
     const N = this.anzahl;
     nr = this.nur != null ? this.nur : clamp(nr, 0, N);
     const K = this.aufnahme.kopf;
-    this.score = new MatchScore({ sets: K.saetze, games: K.spiele, firstServer: K.ersterAufschlag || 0 });
+    this.score = new MatchScore({ sets: K.saetze, games: K.spiele, firstServer: K.ersterAufschlag || 0, start: K.start });
     for (let j = 0; j < nr; j++) this.zaehle(this.aufnahme.punkte[j]);
     this.i = nr - 1;
     this.ball.live = false;

@@ -20,8 +20,8 @@ export class Spannung {
     this.geschafft = false;           // Aufgabe geschafft?
     this.letzte = [];                 // wer hat die letzten Punkte gemacht? [0, 0, 1, …]
     this.serie = [0, 0];              // Punkte hintereinander
-    this.hinten = 0;                  // größter Rückstand in Spielen in diesem Satz, der noch nicht aufgeholt ist
-    this.spielPunkte = [0, 0];        // Punkte im laufenden Spiel (für „zu null“)
+    this.hinten = Math.max(0, score.games[1] - score.games[0]);     // größter Rückstand in Spielen in diesem Satz, der noch nicht aufgeholt ist
+    this.spielPunkte = [...score.points];     // Punkte im laufenden Spiel (für „zu null“)
     this.z = { punkte: 0, winner: 0, asse: 0, laengster: 0, serie: 0, breaks: 0, abgewehrt: 0, matchball: 0, zuNull: 0, spiele: 0, saetze: 0, erstes: false, aufgeholt: 0 };
     this.vorher();
   }

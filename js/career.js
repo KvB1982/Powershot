@@ -77,7 +77,7 @@ function reparieren(c) {
   c.plan = c.plan && c.plan.jahr === c.season ? c.plan : { jahr: c.season, wochen: {} };   // dein Turnierplan für dieses Jahr (siehe planer.js)
   c.handtuecher = c.handtuecher || []; // Sammlung: von jedem Turnier, bei dem du gespielt hast, ein Handtuch
   c.v = 3;
-  GS.einrichten(c);                    // die Geschichte: Clara, dein Rivale, die Kapitel (siehe geschichte.js)
+  GS.einrichten(c);                    // die Geschichte: dein Trainer, dein Rivale, die Kapitel (siehe geschichte.js)
   return c;
 }
 export function saveCareer(c) {
@@ -748,7 +748,7 @@ export function matchGespielt(c, gewonnen, runde = 1) {
   }
   return addXp(c, gewonnen ? 40 + 15 * Math.min(runde, 5) : 15);
 }
-// Die Geschichte nach dem Match: Duell mit dem Rivalen, Match-Aufgabe, was Clara sagt (geschichte.js).
+// Die Geschichte nach dem Match: Duell mit dem Rivalen, Match-Aufgabe, was der Trainer sagt (geschichte.js).
 // Gibt zurück, wie viele Level du durch die Aufgabe aufgestiegen bist.
 export function geschichteNachMatch(c, info) {
   const vorher = GS.ziele(c).map((z) => z.fertig);

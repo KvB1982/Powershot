@@ -78,7 +78,7 @@ export class Match {
     this.diff = cfg.diff || DIFFICULTY[cfg.difficulty] || DIFFICULTY.mittel;
     this.surface = SURFACES[cfg.surface] || SURFACES.hard;
     this.mode = cfg.mode || 'match';
-    this.score = new MatchScore({ sets: cfg.sets, games: cfg.games, firstServer: this.mode === 'match' ? (Math.random() < 0.5 ? 0 : 1) : 0 });
+    this.score = new MatchScore({ sets: cfg.sets, games: cfg.games, firstServer: this.mode === 'match' ? (Math.random() < 0.5 ? 0 : 1) : 0, start: cfg.start });
     this.P = [this.mkPlayer(0, cfg.players[0]), this.mkPlayer(1, cfg.players[1])];
     this.ball = new Ball();
     this.pred = null;

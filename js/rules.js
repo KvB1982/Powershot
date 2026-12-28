@@ -3,7 +3,8 @@
 const newStats = () => ({ points: 0, aces: 0, doubleFaults: 0, winners: 0, errors: 0, firstIn: 0, firstTotal: 0, topSpeed: 0 });
 
 export class MatchScore {
-  // cfg: { sets: Gewinnsätze, games: Spiele pro Satz, firstServer: 0|1 }
+  // cfg: { sets: Gewinnsätze, games: Spiele pro Satz, firstServer: 0|1,
+  //        start: { games, points, tiebreak, server } = das Match beginnt mittendrin, z. B. bei 0:2 (Herausforderung des Tages) }
   constructor(cfg) {
     this.cfg = { sets: cfg.sets || 1, games: cfg.games || 6 };
     this.sets = [];            // fertige Sätze: [[6,4],[3,6]]
@@ -16,6 +17,13 @@ export class MatchScore {
     this.serveNo = 1;          // 1 = erster Aufschlag, 2 = zweiter
     this.winner = null;
     this.stats = [newStats(), newStats()];
+    const st = cfg.start;
+    if (st) {
+      if (st.games) this.games = [...st.games];
+      if (st.points) this.points = [...st.points];
+      if (st.server != null) this.server = this.tbFirst = st.server;
+      this.tiebreak = !!st.tiebreak;
+    }
   }
 
   // 'deuce' = Aufschlag von rechts (gerade Punktzahl), 'ad' = von links

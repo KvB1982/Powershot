@@ -775,3 +775,22 @@ button.auftrag small { display: block; opacity: .8; font-weight: 400; }
 .streifen i.er { background: #ff8a5a; }
 #scoreboard .ziel { font-size: 12px; padding: 2px 9px 3px; color: var(--dim); }
 #scoreboard .ziel.ok { color: #9be88a; }
+/* Herausforderung des Tages (js/tagesaufgabe.js) */
+button.tagknopf { border-color: var(--accent); flex-direction: column; align-items: flex-start; gap: 2px; }
+.tagziele { display: grid; gap: 4px; margin-top: 6px; }
+.tagziele div { padding: 6px 10px; border-radius: 8px; background: rgba(255, 255, 255, .05); }
+.tagziele div.ok { background: rgba(110, 210, 140, .18); }
+.tagziele .gold { display: inline-block; min-width: 54px; }
+.tagwoche { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 10px 0; }
+.tagwoche div { text-align: center; padding: 6px 0; border-radius: 10px; background: rgba(255, 255, 255, .05); }
+.tagwoche small { display: block; color: var(--dim); }
+.tagwoche .da { background: rgba(110, 210, 140, .22); }
+.tagwoche .heute { outline: 2px solid var(--accent); }
+.tagergebnis { font-size: 40px; line-height: 1.2; }
+.abzeichen { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin-top: 10px; }
+.abzeichen div { text-align: center; padding: 10px 6px; border-radius: 12px; background: rgba(255, 255, 255, .05); }
+.abzeichen div:not(.da) > * { opacity: .55; }
+.abzeichen div:not(.da) > span { filter: grayscale(1); }
+.abzeichen .da { background: rgba(255, 210, 74, .16); }
+.abzeichen span { display: block; font-size: 32px; line-height: 1.2; }
+.abzeichen b, .abzeichen small { display: block; }

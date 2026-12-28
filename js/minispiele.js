@@ -225,7 +225,7 @@ SPIELE.nachmachen = () => {
   };
   return {
     titel: 'Warmmachen', malen: true, get zustand() { return { dran, folge, nr, pause }; },
-    hilfe: 'Die Trainerin macht eine Folge von Übungen vor. Merk sie dir – und mach sie dann <b>in derselben Reihenfolge</b> nach (Knöpfe unten oder Tasten 1 bis 4). Es gibt drei Folgen, jede ist eine Übung länger.',
+    hilfe: 'Der Trainer macht eine Folge von Übungen vor. Merk sie dir – und mach sie dann <b>in derselben Reihenfolge</b> nach (Knöpfe unten oder Tasten 1 bis 4). Es gibt drei Folgen, jede ist eine Übung länger.',
     start: neueRunde,
     taste(code, runter) { const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(code); if (runter && i >= 0) tipp(i); },
     szene() { const zg = dran === 'trainer' && t >= 0 && zeige < folge.length; return { trainer: zg ? folge[zeige] : -1, ts: Math.sin(Math.min(1, Math.max(0, t) / WARM_ZEIGT) * Math.PI), tt: t, ich: meine >= 0 && meineT < 0.6 ? meine : -1, is: Math.sin(meineT / 0.6 * Math.PI), it: meineT }; },
@@ -238,14 +238,14 @@ SPIELE.nachmachen = () => {
         pause -= dt;
         if (pause <= 0) { runde++; if (runde >= WARM_RUNDEN.length) return ende(richtig / gesamt, `${richtig} von ${gesamt} Übungen richtig nachgemacht.`); neueRunde(); }
       }
-      // Links die Trainerin, rechts du
+      // Links der Trainer, rechts du
       const zeigt = dran === 'trainer' && t >= 0 && zeige < folge.length ? UEBUNGEN[folge[zeige]] : null;
       const s = Math.sin(Math.min(1, Math.max(0, t) / WARM_ZEIGT) * Math.PI);
       if (!drei) {
         figur(zeigt ? zeigt.pose(270, s, t) : stehen(270), '#e86a9a');
         figur(meine >= 0 && meineT < 0.6 ? UEBUNGEN[meine].pose(630, Math.sin(meineT / 0.6 * Math.PI), meineT) : stehen(630));
       }
-      schrift('Trainerin', 270, BODEN + 40, 18, '#9fb0cc'); schrift('Du', 630, BODEN + 40, 18, '#9fb0cc');
+      schrift('Trainer', 270, BODEN + 40, 18, '#9fb0cc'); schrift('Du', 630, BODEN + 40, 18, '#9fb0cc');
       if (zeigt) schrift(`${zeigt.bild} ${zeigt.name}`, 270, 120, 30, '#e8f04a');
       schrift(dran === 'trainer' ? 'Schau genau hin …' : falsch ? '✗ Das war die falsche Übung!' : nr >= folge.length ? '✓ Super!' : `Jetzt du! Übung ${nr + 1} von ${folge.length}`, W / 2, 60, 26, falsch && dran === 'du' ? '#ff6b5a' : '#f2f5fb');
       // Kleine Punkte: wie weit bist du in der Folge?

@@ -35,6 +35,7 @@ import * as KA from './kalender.js';
 import * as AB from './ausbau.js';
 import * as PL from './planer.js';
 import * as GS from './geschichte.js';
+import * as TG from './tagesaufgabe.js';
 import { Spannung, AUFGABEN as MATCH_AUFGABEN, LOHN as AUFGABEN_LOHN, STREIFEN, besterPunkt } from './spannung.js';
 import * as SE from './season.js';
 import * as PS from './profisaison.js';
@@ -235,6 +236,7 @@ actions.home = () => {
     <div class="center" style="margin-bottom:10px"><button class="ghost" data-a="profile">👤 ${mehrere ? 'Es spielt: <b>' + esc(wer.name) + '</b> · wechseln' : 'Wer spielt? Eigene Spielstände für jeden'}</button></div>
     ${neuHier ? `<div class="panel neuhier"><b>👋 Neu hier?</b> In vier kurzen Lektionen lernst du Schlagen, Zielen, Aufschlagen und spielst dein erstes Match.
       <div class="row" style="margin-top:8px"><button class="primary grow" data-a="erste">Erste Schritte starten ›</button><button data-a="ersteWeg">Kenne ich schon</button></div></div>` : ''}
+    ${neuHier ? '' : tagKasten()}
     <h3 class="gruppe">Spielen</h3>
     <div class="menu">
       <button class="big primary" data-a="free">Freies Spiel <small>Spieler wählen und loslegen</small></button>
@@ -249,6 +251,7 @@ actions.home = () => {
       <button class="big" data-a="schlagbuch">Schlagarten <small>Nachlesen und ansehen · Aufnehmen mit der Uhr</small></button>
       <button class="big" data-a="wissen">Tennis-Wissen <small>Lernen und üben: Regeln, Technik, Taktik, Turniere, Geschichte …</small></button>
     </div>
+    ${neuHier ? tagKasten() : ''}
     <h3 class="gruppe">Entdecken</h3>
     <div class="menu">
       <button class="big" data-a="anlage">Turniergelände <small>Wimbledon, New York, Paris … – die echten Anlagen zum Herumlaufen</small></button>
@@ -272,6 +275,7 @@ actions.neuImSpiel = () => {
       ${z('Karriere', 'Du baust einen eigenen Spieler auf: vom Platz 2000 bis nach Wimbledon. Mit Geld, Reisen, Ausrüstung und Training. Das ist das lange Spiel.')}
       ${z('Saison', 'Du übernimmst einen echten Profi für ein Jahr. Er kann schon alles – dafür erwarten alle etwas von ihm.')}
       ${z('Turnier', 'Ein einzelnes großes Turnier mit einem Profi, von der ersten Runde bis zum Finale.')}
+      ${z('Herausforderung des Tages', 'Jeden Tag eine kleine Aufgabe, in etwa fünf Minuten zu schaffen. Alle bekommen am selben Tag dieselbe. Bis zu 3 Sterne, so viele Versuche wie du willst. Für Tage hintereinander gibt es Abzeichen.')}
     </table></div>
     <div class="panel"><h3 style="margin-top:0">Üben und Lernen</h3><table class="erklaer">
       ${z('Erste Schritte', 'Vier kurze Lektionen für den Anfang: Schlagen, Zielen, Aufschlagen, erstes Match.')}
@@ -286,7 +290,7 @@ actions.neuImSpiel = () => {
     <div class="panel"><h3 style="margin-top:0">Gut zu wissen</h3>
       <p><b>Schwierigkeit:</b> ${Object.keys(STUFE_TEXT).map((k) => `<b>${D.DIFFICULTY[k].name}</b> – ${STUFE_TEXT[k]}`).join(' ')}</p>
       <p><b>Physik-Labor</b> (ganz unten im Hauptmenü): Für Tüftler. Mit Schiebereglern stellst du ein, wie schnell der Ball ist, wie hoch er springt, wie stark der Gegner ist – und probierst es gleich aus. Was dir gefällt, speicherst du als eigene Stufe für das Freie Spiel und das Training.</p>
-      <p><b>Geschichte in der Karriere:</b> Deine Karriere hat sieben Kapitel mit je drei Zielen und einer Belohnung. Clara, deine Trainerin aus dem Verein, stellt dir vor jedem Match drei Aufgaben zur Auswahl. Und dann ist da noch dein Rivale: Er wird mit dir zusammen besser. Alles steht im Reiter „Geschichte“.</p>
+      <p><b>Geschichte in der Karriere:</b> Deine Karriere hat sieben Kapitel mit je drei Zielen und einer Belohnung. Kalle, dein Trainer aus dem Verein, stellt dir vor jedem Match drei Aufgaben zur Auswahl. Und dann ist da noch dein Rivale: Er wird mit dir zusammen besser. Alles steht im Reiter „Geschichte“.</p>
       <p><b>Spannung im Match:</b> Der Streifen unter dem Spielstand zeigt, wer die letzten Punkte gemacht hat (gelb = du). Nach dem Match kannst du dir mit „▶ Punkt des Matches“ den schönsten Ballwechsel noch einmal ansehen. Aus: Einstellungen → Match.</p>
       <p><b>Einlaufen vor dem Match:</b> In einem neuen Stadion kommen die Spieler herein und schlagen sich ein, danach siehst du nur noch kurz die Steckbriefe. Antippen springt weiter. Ändern: Einstellungen → Match.</p>
       <p><b>Schiedsrichter und Publikum:</b> Der Schiedsrichter sagt den Spielstand auf Englisch an wie im Fernsehen, die Linienrichter rufen „Out!“. Das Publikum reagiert auf den Punkt. Lautstärke, Deutsch oder ganz aus: Einstellungen → Ton.</p>
@@ -429,6 +433,82 @@ actions.ersteLos = (v) => {
       if (ERSTE.every((x) => ersteStand[x.id])) ersteStand.fertig = true;
       ersteSichern();
       actions.erste(L.mode === 'match' ? (res.won ? '🏆 Gewonnen! Dein erstes Match ist geschafft.' : 'Dein erstes Match ist gespielt – beim nächsten Mal klappt es mit dem Sieg.') : `✓ ${L.name} geschafft!`);
+    },
+  });
+};
+
+// ---------------------------------------------------------------
+// Herausforderung des Tages (tagesaufgabe.js): Kasten im Hauptmenü und eigene Seite
+// ---------------------------------------------------------------
+const TAG_KEY = 'powershot.tag.v1';
+let tagStand = (() => { try { return TG.pruefeStand(JSON.parse(localStorage.getItem(TAG_KEY))); } catch (e) { return TG.pruefeStand(null); } })();
+let tagMeldung = '';
+const tagSterne = (n) => `<span class="gold">${'★'.repeat(n)}</span>${leereSterne(3 - n)}`;
+const tage = (n) => (n === 1 ? '1 Tag' : n + ' Tage');
+function tagWoche(tag) {
+  return `<div class="tagwoche">${TG.woche(tagStand, tag).map((d) => `<div class="${d.heute ? 'heute' : ''} ${d.sterne != null ? 'da' : ''}"><small>${d.kurz}</small><b>${d.sterne != null ? (d.sterne ? d.sterne + '★' : '✓') : d.spaeter || d.heute ? '·' : '–'}</b></div>`).join('')}</div>`;
+}
+// Der Kasten im Hauptmenü: ein Knopf, der sagt, was heute dran ist
+function tagKasten() {
+  const A = TG.aufgabeVon(TG.tagVon()), S = TG.serie(tagStand, A.tag), n = tagStand.tage[A.tag];
+  return `<div class="menu"><button class="big tagknopf" data-a="tag">${A.bild} Heute: ${esc(A.name)} <small>Herausforderung des Tages · ${n != null ? `heute ${tagSterne(n)}` : 'bis zu 3 Sterne'}${S.laenge > 1 ? ` · 🔥 ${tage(S.laenge)} hintereinander` : ''}</small></button></div>`;
+}
+actions.tag = () => {
+  enterMenu();
+  const A = TG.aufgabeVon(TG.tagVon()), M = TG.aufgabeVon(TG.tagAus(TG.nummer(A.tag) + 1)), S = TG.serie(tagStand, A.tag), n = tagStand.tage[A.tag];
+  const ort = D.tournamentById(A.ort), ab = TG.abzeichen(tagStand), offen = ab.filter((x) => !x.da), profile = PR.laden(), meldung = tagMeldung;
+  tagMeldung = '';
+  // Spielen mehrere an einem Gerät? Dann zeigen, wer heute wie viele Sterne hat.
+  const andere = profile.liste.filter((p) => p.id !== profile.aktiv).map((p) => ({ name: p.name, n: TG.pruefeStand(PR.liesAus(p.id, TAG_KEY)).tage[A.tag] }));
+  show(`
+    <div class="bar">${back('home')}<h2>Herausforderung des Tages</h2></div>
+    ${meldung}
+    <div class="panel tagkarte"><div class="spruch"><span class="bild">${A.bild}</span><div class="grow"><h3 style="margin:0 0 4px">${esc(A.name)}</h3>${esc(A.text)}
+      ${A.art === 'mini' ? '' : `<br><small class="dim">${A.art === 'match' ? `Heute bist du <b>${esc(getPlayer(A.ich).name)}</b> und spielst gegen <b>${esc(getPlayer(A.gegner).name)}</b>. ` : ''}Ort: ${esc(ort.name)}${A.art === 'match' ? ` · Stufe „${D.DIFFICULTY[settings.difficulty].name}“` : ''}</small>`}</div></div>
+      <div class="tagziele">${A.sterne.map((t, i) => `<div class="${n > i ? 'ok' : ''}"><span class="gold">${'★'.repeat(i + 1)}</span> ${esc(t)}${n > i ? ' ✓' : ''}</div>`).join('')}</div>
+      <div class="row" style="margin-top:10px"><button class="primary grow" data-a="tagLos">${n == null ? 'Los geht es ›' : n < 3 ? 'Noch einmal versuchen ›' : 'Noch einmal spielen ›'}</button>${A.art === 'mini' ? '' : '<button data-a="settings" data-v="tag">Einstellungen</button>'}</div>
+      ${andere.length ? `<p class="center" style="margin-bottom:0">Heute: <b>${esc(PR.aktiv().name)}</b> ${n != null ? tagSterne(n) : '<span class="dim">noch offen</span>'}${andere.map((p) => ` · <b>${esc(p.name)}</b> ${p.n != null ? tagSterne(p.n) : '<span class="dim">noch offen</span>'}`).join('')}</p>` : ''}</div>
+    <div class="panel"><b>${S.laenge ? `🔥 ${S.laenge === 1 ? 'Der erste Tag deiner Serie' : tage(S.laenge) + ' hintereinander'}` : 'Fang heute eine Serie an!'}</b>${tagStand.beste > 1 ? ` <span class="dim">· dein Rekord: ${tage(tagStand.beste)}</span>` : ''}
+      ${tagWoche(A.tag)}
+      <p class="dim" style="margin-bottom:0">${S.gerettet ? '🃏 Gestern hast du gefehlt. Spiel heute, dann rettet dein Joker die Serie. ' : S.joker ? '🃏 Du hast einen Joker: Einen Tag darfst du fehlen, ohne dass die Serie reißt. ' : '🃏 Dein Joker ist verbraucht. Nach einer Woche bekommst du einen neuen. '}
+      Morgen: ${M.bild} ${esc(M.name)}.</p></div>
+    <div class="panel"><b>Abzeichen</b> <span class="dim">${ab.length - offen.length} von ${ab.length} · die behältst du für immer</span>
+      <div class="abzeichen">${ab.map((x) => `<div class="${x.da ? 'da' : ''}"><span>${x.bild}</span><b>${esc(x.name)}</b><small>${esc(x.text)}${x.da ? '' : `<br>${x.stand} von ${x.ziel}`}</small></div>`).join('')}</div></div>`);
+};
+// Ein Versuch ist vorbei: eintragen und sagen, was es gab
+function tagFertig(A, r) {
+  const E = TG.eintragen(tagStand, A.tag, A.id, A.stand(r));
+  try { localStorage.setItem(TAG_KEY, JSON.stringify(tagStand)); } catch (e) { /* dann eben ohne Merken */ }
+  let xp = '';
+  if (career && E.neu) {
+    const plus = E.neu * TG.XP_JE_STERN, auf = CA.addXp(career, plus);
+    CA.saveCareer(career);
+    xp = `<br>+${plus} Erfahrung für ${esc(career.name)} in der Karriere${auf ? ' · Level ' + career.level + '!' : ''}`;
+  }
+  if (E.sterne) sound.richtig();
+  const satz = E.sterne === 3 ? 'Alles geschafft!' : E.sterne ? `Für den nächsten Stern: ${A.sterne[E.sterne]}.` : `Mitgemacht zählt trotzdem für deine Serie. Für den ersten Stern: ${A.sterne[0]}.`;
+  tagMeldung = `<div class="panel merke center" style="margin-top:0"><div class="tagergebnis">${tagSterne(E.sterne)}</div><b>${esc(satz)}</b>${xp}
+    ${E.abzeichen.map((x) => `<br><span class="gold">Neues Abzeichen: ${x.bild} ${esc(x.name)}</span>`).join('')}</div>`;
+  actions.tag();
+}
+actions.tagLos = () => {
+  const A = TG.aufgabeVon(TG.tagVon());
+  if (A.art === 'mini') {
+    const T = TA.AUFGABEN[A.spiel], ich = miniIch(), hemd = ich.look && ich.look.shirt;
+    return MS.starte(T.spiel, {
+      titel: `${A.bild} ${A.name}`, wer: 'Heute', auftrag: A.text, phase: 'vor', anzahl: A.anzahl || T.anzahl, look: ich.look,
+      farbe: typeof hemd === 'number' ? '#' + hemd.toString(16).padStart(6, '0') : undefined, gesehen: quizGesehen,
+    }, (r) => { if (r.abbruch) return actions.tag(); if (r.ids) quizMerken(r.ids); tagFertig(A, { note: r.note }); });
+  }
+  const match3 = A.art === 'match', me = getPlayer(A.ich);
+  startMatch({
+    me, opp: match3 ? getPlayer(A.gegner) : { ...D.PLAYERS[59], name: 'Trainer', short: 'Trainer' }, def: D.tournamentById(A.ort),
+    mode: A.modus || 'match', balls: A.baelle, start: A.start, aufgabe: A.aufgabe, length: 'kurz', title: A.name, ohneEinlauf: true, ohneHilfe: !match3,
+    hinweis: `★ ${A.sterne[0]} · ★★ ${A.sterne[1]} · ★★★ ${A.sterne[2]}`,
+    onEnd: (res) => {
+      if (res.aborted) return actions.tag();        // abgebrochen zählt nicht als Versuch
+      if (!match3) return tagFertig(A, { drin: res.training.drin || 0, treffer: res.training.treffer || 0 });
+      tagFertig(A, { won: res.won, spiele: res.spannung.score.sets[0], z: res.spannung.z, geschafft: res.spannung.geschafft });
     },
   });
 };
@@ -1224,7 +1304,7 @@ actions.tourStart = () => {
 // Gemeinsame Turnier-Ansicht (einzelnes Turnier und Karriere)
 let ctxT = null;
 // ---------------------------------------------------------------
-// Die Geschichte der Karriere (geschichte.js): was Clara und der Rivale sagen, Match-Aufgaben, Kapitel
+// Die Geschichte der Karriere (geschichte.js): was dein Trainer und der Rivale sagen, Match-Aufgaben, Kapitel
 // ---------------------------------------------------------------
 const spruch = (bild, wer, text) => `<div class="spruch"><span class="bild">${bild}</span><span><b>${esc(wer)}</b><br>„${esc(text)}“</span></div>`;
 // Vor dem Match: Ist es ein Duell mit dem Rivalen? Und welche Aufgabe nimmst du dir vor?
@@ -1232,16 +1312,16 @@ const matchKennung = () => `${career.season}:${career.week}:${ctxT.def.id}:${ctx
 function vorMatchHtml(oppId) {
   const c = career, S = c.story, W = GS.aufgabenFuer(c, matchKennung()), R = GS.istRivale(c, oppId) ? GS.rivale(c) : null;
   return `${R ? `<div class="panel duell"><h3 style="margin-top:0">⚡ Duell gegen deinen Rivalen · ${S.duelle[0]}:${S.duelle[1]}</h3>${spruch('😤', R.name, GS.rivaleSpruch(c))}</div>` : ''}
-    <div class="panel"><h3 style="margin-top:0">🎯 Clara: „Was nimmst du dir heute vor?“</h3>
+    <div class="panel"><h3 style="margin-top:0">🎯 ${GS.trainer(c).name}: „Was nimmst du dir heute vor?“</h3>
       <div class="row">${W.liste.map((id) => { const A = MATCH_AUFGABEN[id]; return `<button class="auftrag ${W.gewaehlt === id ? 'sel' : ''}" data-a="matchAufgabe" data-v="${id}">${['', '🟢', '🟡', '🔴'][A.stufe]} ${esc(A.text)} <small>+${AUFGABEN_LOHN[A.stufe]} Erfahrung</small></button>`; }).join('')}</div>
       <p class="dim klein">Die Erfahrung bekommst du auch, wenn du das Match verlierst.</p></div>`;
 }
 actions.matchAufgabe = (id) => { GS.aufgabeWaehlen(career, id); CA.saveCareer(career); keepScroll(renderTournament); };
-// Nach dem Match: was Clara und der Rivale sagen, und was du geschafft hast
+// Nach dem Match: was dein Trainer und der Rivale sagen, und was du geschafft hast
 function nachMatchHtml() {
   const N = career.story && career.story.nach;
   if (!N) return '';
-  return `<div class="panel">${N.duell ? spruch('😤', `${N.duell.name} · Duelle ${N.duell.bilanz[0]}:${N.duell.bilanz[1]}`, N.duell.text) : ''}${spruch('👩‍🏫', GS.CLARA, N.clara)}
+  return `<div class="panel">${N.duell ? spruch('😤', `${N.duell.name} · Duelle ${N.duell.bilanz[0]}:${N.duell.bilanz[1]}`, N.duell.text) : ''}${spruch(GS.trainer(career).bild, GS.trainer(career).name, N.clara)}
     ${N.aufgabe ? `<p class="${N.aufgabe.geschafft ? 'plus' : 'dim'}">🎯 Match-Aufgabe „${esc(N.aufgabe.text)}“: ${N.aufgabe.geschafft ? `<b>geschafft! +${N.aufgabe.xp} Erfahrung</b>` : 'heute nicht geschafft'}</p>` : ''}
     ${(N.ziele || []).map((t) => `<p class="gold">✅ Ziel in deiner Geschichte geschafft: <b>${esc(t)}</b></p>`).join('')}</div>`;
 }
@@ -1253,11 +1333,12 @@ function storyKarte() {
   if (!K) { career.story.karten.shift(); return renderCareer(); }
   if (art === 'ende') sound.geschafft();
   show(`<div class="panel modal kapitel"><div class="kapbild">${K.bild}</div><p class="center dim">Kapitel ${kap + 1} von ${GS.KAPITEL.length}${art === 'ende' ? ' · geschafft!' : ''}</p>
-    <h2 class="${art === 'ende' ? 'gold' : ''}">${esc(K.name)}</h2><p>${esc(art === 'ende' ? K.ende : K.text)}</p>
+    <h2 class="${art === 'ende' ? 'gold' : ''}">${esc(K.name)}</h2><p>${esc(GS.mitTrainer(career, art === 'ende' ? K.ende : K.text))}</p>
     ${art === 'ende' ? `<p class="center gold"><b>🎁 ${lohnText(K.lohn)}</b></p>` : `${kap === career.story.kap ? zieleHtml(career) : ''}<p class="center dim">Belohnung: ${lohnText(K.lohn)}</p>`}
     ${art === 'anfang' && career.story.alt ? '<p class="dim klein">Neu in der Karriere: Deine Geschichte mit Kapiteln, einem Rivalen und Match-Aufgaben. Dein Spielstand bleibt, wie er ist.</p>' : ''}
     <div class="center"><button class="primary" data-a="storyWeiter">Weiter ›</button></div></div>`);
 }
+actions.storyTrainer = (v) => { if (!GS.TRAINER[v]) return; career.story.trainer = v; CA.saveCareer(career); keepScroll(renderCareer); };
 actions.storyWeiter = () => { career.story.karten.shift(); career.story.alt = false; CA.saveCareer(career); renderCareer(); };
 let baumTeil = null;      // welches Achtel eines großen Turnierbaums man sich gerade ansieht (null = das eigene)
 function renderTournament() {
@@ -1792,7 +1873,7 @@ actions.miniMenu = () => {
       Gespielt wird mit ${career ? 'deiner Karriere-Figur' : 'einer Beispiel-Figur'}.</p></div>
     <h3>Mini-Spiele</h3>
     <div class="grid lern">${ids.map(karte).join('')}</div>
-    <h3>Tennis-Quiz mit der Trainerin</h3>
+    <h3>Tennis-Quiz mit dem Trainer</h3>
     <div class="panel"><p style="margin-top:0" class="dim">10 Fragen – such dir ein Thema aus. ${quizId ? miniSterne(miniBeste[quizId]) : ''}</p>
       <div class="row"><button class="primary" data-a="miniQuiz" data-v="alles">🎲 Alle Themen gemischt</button>
         ${Object.keys(LE.THEMEN).map((t) => `<button data-a="miniQuiz" data-v="${t}">${LE.THEMEN[t]}</button>`).join('')}</div>
@@ -2571,7 +2652,8 @@ function renderCareer() {
   if (careerTab === 'geschichte') {
     const S = c.story, R = GS.rivale(c), rr = CA.ranking(c).find((p) => p.id === R.id), KAP = GS.KAPITEL[S.kap];
     body = `<div class="cols breit"><div class="panel"><h3 style="margin-top:0">📖 Deine Geschichte</h3>
-        ${KAP ? `<p class="dim">Kapitel ${S.kap + 1} von ${GS.KAPITEL.length}</p><h2 style="margin:4px 0">${KAP.bild} ${esc(KAP.name)}</h2><p>${esc(KAP.text)}</p>${zieleHtml(c)}<p class="dim">Belohnung: ${lohnText(KAP.lohn)}</p>` : '<p class="gold"><b>👑 Du hast alle Kapitel geschafft. Vom Vereinsplatz bis ganz nach oben!</b></p>'}
+        ${KAP ? `<p class="dim">Kapitel ${S.kap + 1} von ${GS.KAPITEL.length}</p><h2 style="margin:4px 0">${KAP.bild} ${esc(KAP.name)}</h2><p>${esc(GS.mitTrainer(c, KAP.text))}</p>${zieleHtml(c)}<p class="dim">Belohnung: ${lohnText(KAP.lohn)}</p>` : '<p class="gold"><b>👑 Du hast alle Kapitel geschafft. Vom Vereinsplatz bis ganz nach oben!</b></p>'}
+        <p>${GS.trainer(c).bild} Im Verein trainiert dich: ${Object.entries(GS.TRAINER).map(([k, T]) => `<button class="${GS.trainer(c) === T ? 'sel' : ''}" data-a="storyTrainer" data-v="${k}">${T.text}</button>`).join(' ')}</p>
         <div class="kapitelliste">${GS.KAPITEL.map((K, i) => `<div class="${i < S.kap ? 'ok' : i === S.kap ? 'jetzt' : 'dim'}">${i < S.kap ? '✅' : i === S.kap ? '👉' : '🔒'} ${i + 1}. ${i <= S.kap ? esc(K.name) : '???'}</div>`).join('')}</div></div>
       <div><div class="panel"><h3 style="margin-top:0">😤 Dein Rivale</h3><h2 style="margin:4px 0">${flag(R.country)} ${esc(R.name)}</h2>
           <p>Platz ${rr ? rr.rank : '–'} · Stärke ${D.overall(R.stats)} <span class="dim">(du: Platz ${rk} · Stärke ${D.overall(c.skills)} ohne Ausrüstung)</span></p>
@@ -3078,6 +3160,7 @@ function startMatch(o) {
     diff: lab ? RG.stufeAus(D.DIFFICULTY[lab.basis] || D.DIFFICULTY.mittel, lab.werte) : null,
     sets: lernen ? 3 : len.sets, games: lernen ? 99 : len.games, mode, balls: o.balls, assist: settings.assist, controlMode: settings.control,
     ohneHilfe: !!o.ohneHilfe,
+    start: o.start || null,      // beginnt das Match mittendrin? (Herausforderung des Tages, z. B. bei 0:2)
     finale: !!o.finale,      // im Endspiel heißt der Matchball "Championship Point"
     lernen, changeover: lernen ? false : undefined,
     spielzuege: mitZuegen ? { an: true, stufen: SZ.gelernte(zugSpeicher) } : null,

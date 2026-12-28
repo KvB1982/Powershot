@@ -110,6 +110,11 @@ export function inhalt(id) {
   return teile.length ? teile.join(' · ') : 'noch kein Spielstand';
 }
 
+// Einen gemerkten Wert aus einem beliebigen Profil lesen (nur anschauen, nichts ändern) – für den Vergleich in der Herausforderung des Tages
+export function liesAus(id, name) {
+  try { return JSON.parse(id === laden().aktiv ? lies(name) : (JSON.parse(lies(LAGER + id)) || {})[name]); } catch (e) { return null; }
+}
+
 // Alles (alle Profile) als Text für eine Datei
 export function paket() {
   const p = laden(), kisten = {};
