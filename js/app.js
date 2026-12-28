@@ -5,6 +5,7 @@ import { GelaendeKarte } from './gelaendekarte.js';
 import * as GW from './gelaendewetter.js';
 import { Sound } from './audio.js';
 import { Game3D } from './game3d.js';
+import { SchlagKnopf } from './schlagknopf.js';
 import { Controls } from './controls.js';
 import { KameraLauf, RAUM } from './kamera.js';
 import { KameraBild } from './kamerabild.js';
@@ -66,6 +67,7 @@ const settings = Object.assign({
   spielzuege: 'aus',       // taktische Spielzüge im Match: 'aus' oder 'an'
   blick: 'tv',             // Blick auf den Platz im Match: 'tv' (wie im Fernsehen) oder 'nah' (dicht hinter dir)
   tempo: 'schnell',        // Spieltempo im Match: 'echt', 'schnell' oder 'turbo' (siehe TEMPO_MAL)
+  stellKreis: 'an',        // Steuerung „Stellungsspiel“: grüner Kreis „hier stehst du gut“: 'an' oder 'aus'
   schweif: 'aus',          // leuchtender Schweif hinter dem Ball: 'aus' oder 'an'
   einlauf: 'erst',         // Einlaufszene vor dem Match: 'erst' (ganz nur beim ersten Match in einem Stadion, sonst kurz), 'an' (immer ganz), 'kurz' (nur Steckbriefe) oder 'aus'
   spannung: 'an',          // Meldungen im Match („Breakball abgewehrt!“), Schwung-Streifen auf der Tafel, Punkt des Matches: 'an' oder 'aus'
@@ -78,7 +80,7 @@ const zugSichern = () => { try { localStorage.setItem(ZUG_KEY, JSON.stringify(zu
 // Spieltempo: Mit dieser Zahl wird die Zeit im Match malgenommen. 1.1 heißt: Ball, Spieler und Bewegungen
 // laufen alle zusammen 10 % schneller ab – wie ein Film, der etwas schneller abgespielt wird. Flugbahnen bleiben gleich.
 const TEMPO_MAL = { echt: 1, schnell: 1.1, turbo: 1.22 };
-const tempoMal = () => TEMPO_MAL[settings.tempo] || 1;
+const tempoMal = () => settings.control === 'stellung' ? 1 : TEMPO_MAL[settings.tempo] || 1;
 // Wer sagt den Spielstand an? 'aufnahme' = aufgenommene Stimmen auf Englisch (wie im Fernsehen), 'geraet' = die Stimme des Geräts auf Deutsch, 'aus'.
 // Früher gab es nur „Schiedsrichter spricht: Ja / Nein“ (settings.voice) – wer „Nein“ gewählt hatte, behält „Aus“.
 if (!['aufnahme', 'geraet', 'aus'].includes(settings.stimme)) settings.stimme = settings.voice === false ? 'aus' : 'aufnahme';
@@ -88,7 +90,7 @@ const saveSettings = () => { try { localStorage.setItem(SET_KEY, JSON.stringify(
 if (!settings.einlaufNeu) { if (settings.einlauf === 'an') settings.einlauf = 'erst'; settings.einlaufNeu = 1; saveSettings(); }
 if (!['erst', 'an', 'kurz', 'aus'].includes(settings.einlauf)) settings.einlauf = 'erst';
 
-const CONTROL_NAMES = { klassik: 'Klassik (Maus)', touch: 'Touch (iPad)', wisch: 'Wischen (iPad, neu)', profi: 'Profi (Tastatur)', controller: 'Controller / iPhone-Schläger' };
+const CONTROL_NAMES = { klassik: 'Klassik (Maus)', touch: 'Touch (iPad)', wisch: 'Wischen (iPad)', stellung: 'Stellungsspiel (iPad, neu)', profi: 'Profi (Tastatur)', controller: 'Controller / iPhone-Schläger' };
 const KAMERA_NAMES = { aus: 'Aus', seite: 'Nur links und rechts', voll: 'Auch vor und zurück' };
 const ASSIST_NAMES = { voll: 'Voll (läuft von allein)', seitlich: 'Nur seitlich', aus: 'Aus (selbst laufen)' };
 
@@ -165,6 +167,10 @@ window.addEventListener('keydown', (e) => {
 });
 $('#pauseBtn').addEventListener('click', () => { sound.unlock(); togglePause(); });
 $('#helpBtn').addEventListener('click', () => { sound.unlock(); actions.spick(); });
+// Steuerung „Stellungsspiel“: der runde Schlag-Knopf, und was ein Tipp auf den Platz bedeutet
+const schlagKnopf = new SchlagKnopf($('#schlagKnopf'), controls);
+controls.aufPlatz = (x, y) => game.platzPunkt(x, y);
+game.gutRingAn = settings.stellKreis !== 'aus';
 // Die vier Knöpfe für die Aufschlagart (unten in der Mitte). Die Zahl davor ist die Taste auf der Tastatur.
 $('#aufschlagWahl').innerHTML = AUFSCHLAG_ARTEN.map((a, i) => `<button data-art="${a}"><small>${i + 1}</small>${AUFSCHLAEGE[a].kurz}</button>`).join('');
 $('#aufschlagWahl').addEventListener('click', (e) => {
@@ -282,6 +288,7 @@ actions.neuImSpiel = () => {
       <p><b>Spannung im Match:</b> Der Streifen unter dem Spielstand zeigt, wer die letzten Punkte gemacht hat (gelb = du). Nach dem Match kannst du dir mit „▶ Punkt des Matches“ den schönsten Ballwechsel noch einmal ansehen. Aus: Einstellungen → Match.</p>
       <p><b>Einlaufen vor dem Match:</b> In einem neuen Stadion kommen die Spieler herein und schlagen sich ein, danach siehst du nur noch kurz die Steckbriefe. Antippen springt weiter. Ändern: Einstellungen → Match.</p>
       <p><b>Schiedsrichter und Publikum:</b> Der Schiedsrichter sagt den Spielstand auf Englisch an wie im Fernsehen, die Linienrichter rufen „Out!“. Das Publikum reagiert auf den Punkt. Lautstärke, Deutsch oder ganz aus: Einstellungen → Ton.</p>
+      <p><b>Steuerung Stellungsspiel:</b> Neu fürs iPad: Du tippst auf den Platz, wohin deine Figur laufen soll, und hältst einen Knopf für den Schlag. Wer gut steht, trifft gut. Ausprobieren: Einstellungen → Steuerung.</p>
       <p><b>Handy als Schläger:</b> Dein Handy kann der Schläger sein. Einstellungen → Steuerung → „Handy als Schläger verbinden“ zeigt einen QR-Code zum Abfotografieren.</p>
       <p><b>Match-Rekorder:</b> Schreibt auf, was im Match passiert, wertet es aus und spielt es noch einmal ab. Zuerst aus. Einschalten: Einstellungen → Match-Rekorder.</p>
       <p><b>Einstellungen:</b> Sie sind in Gruppen sortiert. Tippe auf eine Überschrift, um die Gruppe auf- oder zuzuklappen.</p>
@@ -371,6 +378,7 @@ const ERSTE_TIPP = {
   profi: { schlag: 'Drück die <b>Leertaste</b>, wenn der Ball bei dir ist. Länger halten = härter.', ziel: 'Halte beim Schlagen <b>← oder →</b> gedrückt: Dorthin fliegt der Ball. ↑ = tief, ↓ = kurz.', aufschlag: '<b>Leertaste</b> halten und loslassen, mit ← → zielen.' },
   touch: { schlag: '<b>Wisch nach oben</b>, wenn der Ball bei dir ist.', ziel: 'Wisch <b>schräg</b>: nach links oben = Ball nach links, nach rechts oben = Ball nach rechts. Länger wischen = tiefer.', aufschlag: '<b>Nach oben wischen.</b> Schräg wischen = Richtung.' },
   wisch: { schlag: '<b>Wisch schräg nach oben</b>, wenn der Ball bei dir ist. Schneller wischen = härter.', ziel: 'Hier zielst du mit dem <b>Zeitpunkt</b>: früh wischen = quer über den Platz (cross), spät wischen = die Linie entlang. Die Ziellinie auf dem Platz zeigt es dir.', aufschlag: '<b>Nach oben wischen.</b> Schräg wischen = Richtung.' },
+  stellung: { schlag: '<b>Tipp auf den Platz</b>, dorthin läuft deine Figur (der grüne Kreis zeigt eine gute Stelle). Dann <b>halte den runden Knopf</b>, bis der Ball getroffen ist. Ohne Knopf schlägt sie von allein, aber nur vorsichtig.', ziel: 'Die Richtung machst du mit der <b>Zeit</b>: früh drücken und lange halten = quer über den Platz (cross), spät drücken = die Linie entlang. Der gelbe Strich über dem Knopf zeigt es dir.', aufschlag: '<b>Knopf halten und loslassen.</b> Länger halten = härter. Tipp vorher ins Aufschlagfeld, um zu zielen.' },
   controller: { schlag: '<b>Schwing</b> den Controller oder drück <b>A</b>, wenn der Ball bei dir ist.', ziel: 'Der <b>Stick</b> zielt. Beim Schwingen zählt der Zeitpunkt: früh = cross, spät = die Linie entlang.', aufschlag: 'Schwingen oder <b>A</b>. Der Stick zielt.' },
 };
 const ERSTE = [
@@ -468,6 +476,14 @@ actions.settings = (v) => {
         <b>Wie schnell</b> du wischst, bestimmt die Härte. Zwei Finger nach oben = Lob. Doppelt tippen = ans Netz und zurück.<br>
         <b>Aufschlag:</b> ↑ gerade · ↓ Slice · zwei Finger ↑ Kick · zwei Finger ↓ von unten. Schräg wischen = Richtung.
         Mit Laufhilfe „Voll“ kannst du überall wischen. Bei „Nur seitlich“ oder „Aus“ läufst du mit dem Finger links (auflegen und ziehen) – ein schneller Wisch zählt auch dort als Schlag.</p>` : ''}
+      ${settings.control === 'stellung' ? `<p class="dim" style="margin:6px 0 0;font-size:13px">🎯 <b>Stellungsspiel:</b> Gut stehen ist hier das Wichtigste.
+        <b>Tipp auf den Platz</b>, und deine Figur rennt dorthin. Kommt sie an den Ball, schlägt sie von allein einen vorsichtigen Ball zurück.
+        <b>Halte den runden Knopf</b> bis zum Treffen, dann wird es ein richtiger Schlag: früh drücken = cross (quer über den Platz), spät drücken = longline (die Linie entlang). Der gelbe Strich über dem Knopf wandert mit.
+        <b>Zieh den Knopf</b> in eine Richtung für einen anderen Schlag: hoher Topspin, gerader Schuss, Slice, Stoppball, Lob.<br>
+        <b>Je besser du stehst</b>, desto genauer und härter: Ball eine Armlänge neben dir, auf Hüfthöhe, nicht im vollen Lauf.
+        <b>Aufschlag:</b> ins Aufschlagfeld tippen = zielen, Knopf halten = Kraft, loslassen = Aufschlag.<br>
+        Ball und Beine sind hier so schnell wie im echten Tennis. Das Spieltempo unter „Match“ gilt deshalb nicht. Die Laufhilfe bestimmt, wie viel die Figur deine Stelle selbst verbessert.</p>
+        ${optionRow('Grüner Kreis: „Hier stehst du gut“', 'stellKreis', { an: 'An', aus: 'Aus' })}` : ''}
       <p class="dim" style="margin:6px 0 0;font-size:13px">🎮 ${controls.pad.connected
         ? `Verbunden: ${esc(controls.pad.name)} · ${controls.pad.motion ? 'Schwingen wird erkannt' : 'nur Tasten und Stick (kein Schwingen)'}`
         : 'Kein Controller verbunden. Koppeln: iPad-Einstellungen → Bluetooth, am Joy-Con die kleine runde Taste gedrückt halten.'}</p>
@@ -554,9 +570,10 @@ actions.set = (v, el) => {
   if (game.anlage.an) anlageZeigen();
   game.blick = settings.blick;
   game.schweifAn = settings.schweif === 'an';
+  game.gutRingAn = settings.stellKreis !== 'aus';
   game.realFigures = settings.figures === 'echt';
   if (key === 'quality') game.loadVenue(D.tournamentById(menuVenue));
-  if (key === 'control' && match) { controls.setMode(settings.control); match.cfg.controlMode = settings.control; }
+  if (key === 'control' && match) { controls.setMode(settings.control); match.steuerungSetzen(settings.control); }
   controls.laufhilfe = settings.assist;
   if (key === 'assist' && match) match.cfg.assist = settings.assist;
   if (el && el.dataset.nach === 'rekorder') return actions.rekorder();
@@ -685,6 +702,15 @@ const HELP = `
     <li><b>Zwei Finger nach oben:</b> Lob. <b>Doppelt tippen:</b> ans Netz laufen – noch einmal doppelt tippen: zurück an die Grundlinie.</li>
     <li><b>Laufen:</b> links auf dem Bildschirm den Finger auflegen und ziehen (Joystick). Ohne Finger läuft dein Spieler von allein zum Ball.</li>
     <li><b>Aufschlag:</b> ↑ gerade · ↓ Slice · zwei Finger ↑ Kick · zwei Finger ↓ von unten. Wischst du dabei schräg, geht der Aufschlag in diese Richtung.</li></ul></div>
+  <div class="panel help"><h3>Stellungsspiel (iPad / Handy)</h3><ul>
+    <li><b>Auf den Platz tippen:</b> Deine Figur rennt dorthin. Finger liegen lassen und ziehen = sie folgt dem Finger. Der grüne Kreis zeigt eine gute Stelle für den nächsten Ball.</li>
+    <li><b>Ohne Knopf</b> schlägt die Figur von allein: sicher, aber nicht hart.</li>
+    <li><b>Runder Knopf unten rechts:</b> drücken und <b>halten, bis der Ball getroffen ist</b> = richtiger Schlag. Er leuchtet, wenn es Zeit zum Drücken ist. Lässt du zu früh los, kommt nur der sichere Ball.</li>
+    <li><b>Wann du drückst = wohin der Ball fliegt.</b> Früh = cross (quer über den Platz), spät = longline (die Linie entlang). Bei der Vorhand wandert der gelbe Strich von rechts nach links, bei der Rückhand von links nach rechts (bei Linkshändern andersherum). Der weiße Rahmen zeigt, wo er beim Treffen steht.</li>
+    <li><b>Knopf ziehen = Schlagart:</b> ohne Ziehen Topspin, ↑ hoher Topspin, → gerader Schuss, ↘ Slice, ↙ Stoppball, ← Lob.</li>
+    <li><b>Die Stellung zählt:</b> Der Ball soll eine Armlänge neben dir auf Hüfthöhe sein. Zu nah, zu weit weg, direkt nach dem Aufspringen oder im vollen Lauf = ungenauer und langsamer. Nach jedem Schlag steht da, was gut oder schlecht war.</li>
+    <li><b>Aufschlag:</b> ins Aufschlagfeld tippen = zielen. Knopf halten = Kraft (ziehen: Gerade, Slice, Kick, Unten), loslassen = Aufschlag.</li>
+    <li><b>Ans Netz:</b> einfach vorn auf den Platz tippen.</li></ul></div>
   <div class="panel help"><h3>Klassik (Maus)</h3><ul>
     <li><kbd>Mausrad</kbd> oder <kbd>←</kbd> <kbd>→</kbd>: zielen (Rad hoch = links).</li>
     <li><kbd>Linke Maustaste halten</kbd>: Kraft aufladen. Im roten Bereich geht der Ball ins Aus.</li>
@@ -751,6 +777,9 @@ const SPIEL_TIPP = {
   wisch: { drive: 'Schräg nach oben wischen ↗. Steil nach oben ↑ = noch höherer Topspin.', flach: 'Waagerecht zur Seite wischen →.', slice: 'Schräg nach unten wischen ↘ (ganz nach unten ↓ = kurzer Slice).', drop: 'Ganz langsam nach unten wischen.', lob: 'Mit zwei Fingern nach oben wischen.',
     volley: 'Doppelt tippen = ans Netz. Dann normal wischen – am Netz wird daraus von selbst ein Volley.', smash: 'Kommt der Ball hoch über deinen Kopf, wird dein Wisch von selbst ein Schmetterball.',
     gerade: 'Beim Aufschlag nach oben wischen ↑.', asl: 'Beim Aufschlag nach unten wischen ↓.', kick: 'Beim Aufschlag mit zwei Fingern nach oben wischen.', unten: 'Beim Aufschlag mit zwei Fingern nach unten wischen.' },
+  stellung: { drive: 'Runden Knopf halten, bis der Ball getroffen ist. Früh drücken = cross, spät = die Linie entlang.', flach: 'Knopf halten und nach rechts ziehen.', slice: 'Knopf halten und nach rechts unten ziehen.', drop: 'Knopf halten und nach links unten ziehen.', lob: 'Knopf halten und nach links ziehen.',
+    volley: 'Vorn am Netz auf den Platz tippen. Dort wird aus deinem Schlag von selbst ein Volley.', smash: 'Kommt der Ball hoch über deinen Kopf, wird dein Schlag von selbst ein Schmetterball.',
+    gerade: 'Beim Aufschlag Knopf nach rechts ziehen, halten, loslassen.', asl: 'Beim Aufschlag Knopf nach rechts unten ziehen, halten, loslassen.', kick: 'Beim Aufschlag Knopf nach oben ziehen, halten, loslassen.', unten: 'Beim Aufschlag Knopf nach links unten ziehen, halten, loslassen.' },
   controller: { drive: 'Schwingen oder Taste A.', flach: NICHT, slice: 'Taste B – oder von oben nach unten schwingen.', drop: 'Taste Y.', lob: 'Taste X.',
     volley: 'Ans Netz (Doppelklopfen oder Netz-Taste), dann schwingen – am Netz wird daraus von selbst ein Volley.', smash: 'Kommt der Ball hoch über deinen Kopf: von oben nach unten schwingen.',
     gerade: 'Beim Aufschlag schwingen oder A (erster Aufschlag).', asl: 'Beim Aufschlag Taste B.', kick: 'Beim Aufschlag Taste X.', unten: 'Beim Aufschlag Taste Y.' },
@@ -897,7 +926,7 @@ actions.wissenWeiter = () => {
   lernRunde = null;
 };
 // Die Seite „Steuerung“: Der Kasten zu DEINER Steuerung steht ganz oben und ist gelb markiert, die anderen folgen darunter.
-const HELP_TITEL = { touch: 'Touch', wisch: 'Wischen', klassik: 'Klassik', profi: 'Profi', controller: 'Controller' };
+const HELP_TITEL = { touch: 'Touch', wisch: 'Wischen', stellung: 'Stellungsspiel', klassik: 'Klassik', profi: 'Profi', controller: 'Controller' };
 function helpHtml() {
   const marke = '<div class="panel help"><h3>' + HELP_TITEL[settings.control];
   const von = HELP.indexOf(marke);
@@ -1089,6 +1118,8 @@ const ZUG_TIPP = {
     slice: 'zur Seite wischen', drop: 'nach unten wischen', lob: 'doppelt tippen', netz: 'mit zwei Fingern nach oben wischen' },
   wisch: { aufschlag: 'nach oben wischen – schräg wischen = Richtung', drive: 'schräg nach oben wischen – früh wischen = cross, spät = die Linie entlang',
     slice: 'schräg nach unten wischen (ganz nach unten = kurzer Slice)', drop: 'ganz langsam nach unten wischen', lob: 'mit zwei Fingern nach oben wischen', netz: 'doppelt tippen' },
+  stellung: { aufschlag: 'ins Aufschlagfeld tippen = zielen, Knopf halten und loslassen', drive: 'Knopf halten – früh drücken = cross, spät = die Linie entlang',
+    slice: 'Knopf halten und nach rechts unten ziehen', drop: 'Knopf halten und nach links unten ziehen', lob: 'Knopf halten und nach links ziehen', netz: 'vorn am Netz auf den Platz tippen' },
   klassik: { aufschlag: 'Mausrad zielt, linke Maustaste halten und loslassen', drive: 'Mausrad zielt, linke Maustaste halten = Kraft (mehr Kraft = tiefer)',
     slice: 'geht mit der Maus nicht – nimm die Steuerung „Profi“ oder „Touch“', drop: 'geht mit der Maus nicht – nimm die Steuerung „Profi“ oder „Touch“',
     lob: 'Doppelklick', netz: 'Pfeil nach oben halten' },
@@ -3051,6 +3082,7 @@ function startMatch(o) {
   if (mode === 'match' && !lernen) session.spannung = new Spannung(match.score, o.aufgabe);
   game.attach(match, hud);
   paused = false;
+  $('#hint').classList.toggle('mitKnopf', settings.control === 'stellung');
   hudEl.hidden = false;
   $('#trainBox').classList.toggle('on', mode !== 'match' || !!lernen);
   $('#scoreboard').style.display = mode === 'match' && !lernen ? '' : 'none';
@@ -3059,6 +3091,7 @@ function startMatch(o) {
   $('#hint').textContent = {
     touch: 'Links: laufen · Rechts: nach oben wischen = Schlag · unten = Stopp · Doppeltipp = Lob · zwei Finger hoch = ans Netz, runter = zurück',
     wisch: 'Wischen = Schlag: ↑ hoher Topspin · ↗ Topspin · → gerade · ↘ langer Slice · ↓ kurzer Slice · früh = cross, spät = Linie entlang · schnell = hart · zwei Finger ↑ = Lob · Doppeltipp = Netz',
+    stellung: 'Auf den Platz tippen = hinlaufen · Knopf halten bis zum Treffen = Schlag · früh drücken = cross, spät = die Linie entlang',
     klassik: 'Mausrad/←→ zielen · Linke Taste halten = Kraft · Doppelklick = Lob · ↑↓ laufen',
     controller: 'Schwingen oder A = Schlag · B Slice · X Lob · Y Stopp · früh = cross, spät = Linie entlang',
     profi: 'WASD laufen · Leertaste Topspin · U gerade · O hoher Topspin · K Slice · L Lob · I Stopp · Richtung beim Treffen halten',
@@ -3280,13 +3313,14 @@ function hudFrame(dt) {
   msgTimer = off(msgTimer, $('#msg'));
   toastTimer = off(toastTimer, $('#toast'));
   speedTimer = off(speedTimer, $('#speed'));
+  if (match && settings.control === 'stellung' && !session.over && !session.wiedergabe) schlagKnopf.zeige(match, dt); else schlagKnopf.weg();
   const h = controls.hud(), bar = $('#power');
   const myTurn = match && ((match.state === 'serveReady' && match.server === 0) || (match.state === 'rally' && match.ball.lastHitter === 1));
   const on = h.show && myTurn && !session.over && h.type !== 'lob';
   bar.classList.toggle('on', !!on);
   // Aufschlagart wählen: nur solange du selbst aufschlägst und der Ball noch in der Hand ist
   const wahl = $('#aufschlagWahl');
-  const waehlen = !!match && match.state === 'serveReady' && match.server === 0 && match.P[0].isHuman && !session.over && !paused;
+  const waehlen = settings.control !== 'stellung' && !!match && match.state === 'serveReady' && match.server === 0 && match.P[0].isHuman && !session.over && !paused;
   wahl.classList.toggle('on', waehlen);
   if (waehlen) {
     const art = controls.aufschlagArt || standardAufschlag(match.score.serveNo);

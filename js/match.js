@@ -7,6 +7,7 @@ import { DIFFICULTY } from './data.js';
 import { achtWerte } from './faehigkeiten.js';
 import { GRUNDSCHLAEGE, AUFSCHLAEGE, schlagWerte, aufschlagWerte, standardAufschlag } from './schlaege.js';
 import { R, ballMal, beinMal } from './regler.js';      // Regler vom Physik-Labor (auf Standard ändern sie nichts)
+import * as ST from './stellung.js';      // Steuerung „Stellungsspiel“: Tippen zum Laufen, Knopf halten bis zum Treffen
 import { ZUEGE, ZugZaehler, zielfeld, zielPunkt, lieblingsZuege, ZUG_REAKTION, ZUG_STREUT, ZUG_SCHWACH, ZUG_SICHER } from './spielzuege.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -87,12 +88,28 @@ export class Match {
     this.training = { balls: cfg.balls || (this.mode === 'aufschlag' ? 12 : 20), done: 0, score: 0, zones: [] };
     this.lastPoint = null;
     this.wechselPruefen = false;    // wird wahr, sobald ein Punkt zu Ende ist (siehe next)
+    this.steuerungSetzen(cfg.controlMode);
     this.zugEinrichten();
     // Match-Rekorder (js/rekorder.js): schreibt mit, was passiert. Meistens ist er aus (null) – dann kostet er nichts.
     this.rek = cfg.rekorder || null;
     this.rekInfo = null;            // was der Rekorder zum nächsten Schlag wissen soll (Eingabe, Bedrängnis …)
     if (this.rek) this.rek.start(this);
   }
+
+  // Welche Steuerung? Beim „Stellungsspiel“ gelten echtes Balltempo und echte Beine – für beide Spieler (ECHT in js/stellung.js).
+  steuerungSetzen(art) {
+    this.cfg.controlMode = art;
+    this.stell = art === 'stellung' && this.cfg.human === 0;
+    const vorher = this.echt;
+    this.echt = this.stell || this.cfg.echt ? ST.ECHT : null;
+    if (vorher === this.echt) return;
+    const lauf = this.echt ? this.echt.lauf : [LAUF_LANGSAM, LAUF_SCHNELL], antritt = this.echt ? this.echt.antritt : [ANTRITT_LANGSAM, ANTRITT_SCHNELL];
+    for (const p of this.P) {
+      p.topSpeed = p.maxSpeed = (lauf[0] + (lauf[1] - lauf[0]) * p.t) * beinMal();
+      p.accel = (antritt[0] + (antritt[1] - antritt[0]) * p.t) * beinMal() * R.antritt;
+    }
+  }
+  get grundZ() { return this.echt ? C.L + (this.cfg.surface === 'clay' ? this.echt.grundSand : this.echt.grund) : GRUND_Z; }
 
   // Taktische Spielzüge (siehe js/spielzuege.js). Zwei Möglichkeiten:
   //   cfg.lernen = 'aufschlag_plus1'              Training: Du übst genau diesen einen Spielzug, der Trainer spielt brav mit.
@@ -165,10 +182,12 @@ export class Match {
   // ---------------------------------------------------------------
   update(dt) {
     dt = Math.min(dt, 1 / 30);
+    this.dtJetzt = dt;
     if (this.rek) this.rek.takt(dt, this);
     this.timer -= dt;
     const st = this.state;
     this.netzWunsch();
+    if (this.stell) this.stellTakt(dt);
 
     if (st === 'intro') {
       if (this.timer <= 0) this.next();
@@ -290,7 +309,7 @@ export class Match {
     this.serveBox = { x0: Math.min(0, bs * C.W), x1: Math.max(0, bs * C.W), sign: bs, zs: -srv.dz };
     for (const p of this.P) {
       p.vx = p.vz = 0; p.plan = null; p.missed = false; p.prep = 0; p.mood = null;
-      p.netRush = false; p.hilfe = false; p.homeX = 0; p.homeZ = GRUND_Z;
+      p.netRush = false; p.hilfe = false; p.homeX = 0; p.homeZ = this.grundZ;
       p.druck = 0; p.sicher = 0; p.zugPlan = null;
     }
     this.zugPunktStart(srv, rec);
@@ -306,6 +325,7 @@ export class Match {
     this.prellK = null; this.prellNr = 0;
     this.timer = srv.isHuman ? 0 : 0.45 + this.prellDauer + 0.4;
     if (srv.isHuman && this.controls) this.controls.begin('serve');
+    if (this.stell && this.controls) { this.controls.laufZiel = null; this.halt = null; this.haltEnde = null; }
     if (this.rek) this.rek.punktStart(this);
     this.fx.serveSetup({ server: s, serveNo: this.score.serveNo, box: this.serveBox });
     if (this.mode === 'aufschlag') this.makeServeZones();
@@ -433,10 +453,158 @@ export class Match {
     return { type, x, d, power: p01, schlag: raw.schlag, schwung: !!raw.schwung };
   }
 
+  // ---------------------------------------------------------------
+  // Steuerung „Stellungsspiel“ (die Rechnung dazu steht in js/stellung.js)
+  // ---------------------------------------------------------------
+
+  // Jedes Bild: Wird der Schlag-Knopf gehalten, und seit wann?
+  //   this.halt = { nr, ab, wahl }   ab = Sekunden seit dem Schlag des Gegners · this.haltEnde = gerade losgelassen
+  stellTakt() {
+    const c = this.controls;
+    if (!c) return;
+    if (this.serveBox) c.feldMitte = this.serveBox.sign * C.W / 2;       // Mitte des Aufschlagfelds
+    c.lage = this.state === 'serveReady' && this.server === 0 ? 'aufschlag' : 'spiel';
+    const k = c.lage === 'spiel' && c.knopfStand ? c.knopfStand() : null;
+    const dran = this.state === 'rally' && this.ball.lastHitter === 1;
+    if (k && dran && k.nr !== this.haltVerbraucht) {
+      if (!this.halt || this.halt.nr !== k.nr) this.halt = { nr: k.nr, ab: this.sinceHit };
+      this.halt.wahl = k.wahl;
+    } else if (this.halt) {
+      this.haltEnde = { ...this.halt, los: this.sinceHit };       // losgelassen: gilt noch einen winzigen Moment
+      this.halt = null;
+    }
+    // Der Computer schlägt auf: Du darfst dir vorher schon deinen Platz suchen.
+    if (this.server === 1 && this.mode === 'match' && (this.state === 'serveReady' || this.state === 'toss') && c.laufZiel) this.stellLaufen(this.P[0], this.dtJetzt, false);
+  }
+
+  stellNachSchlag(p, opp) {
+    this.halt = null; this.haltEnde = null; this.stellung = null; this.beste = null;
+    if (p.isHuman) {
+      const k = this.controls.knopfStand && this.controls.knopfStand();
+      this.haltVerbraucht = k ? k.nr : null;       // für den nächsten Schlag muss man neu drücken
+      this.controls.laufZiel = null;
+    }
+    opp.planAge = 9;
+  }
+  stellHilfe() {
+    const h = (ST.HILFE[this.cfg.assist || 'voll'] ?? 0) + (this.diff.autoReturn ? 0.3 : 0);      // Stufe „Leicht“ hilft etwas mehr
+    return this.controls.laufZiel ? h : Math.min(h, ST.OHNE_TIPP);
+  }
+  stellReich() { return R.reichweite + (this.ball.isServe ? 0.3 : 0); }
+
+  // Laufen: zum angetippten Punkt. Gibt false zurück, wenn die Kamera das Laufen übernimmt.
+  stellLaufen(p, dt, incoming) {
+    const c = this.controls;
+    if (!c || (c.kameraZiel && c.kameraZiel())) return false;
+    let ziel = c.laufZiel ? { x: clamp(c.laufZiel.x, -8, 8), z: p.dz * clamp(c.laufZiel.z * p.dz, 0.9, C.L + 5.5) } : null, tempo = 1;
+    if (incoming) {
+      p.planAge += dt;
+      if (!this.beste && this.sinceHit > 0.05) this.beste = ST.besteStelle(this.pred, p, this.sinceHit, this.stellReich(), C.L);
+      if (p.planAge > 0.1 || !this.stellung || (ziel && this.stellung.tipp !== c.laufZiel)) {
+        p.planAge = 0;
+        const g = this.stellGehalten(), f = this.stellFenster();
+        const s = ST.zurechtruecken(this.pred, p, ziel || { x: p.x, z: p.z }, this.sinceHit, this.stellHilfe(), g > 0 ? ST.vornAus(g, f) : ST.VORN, this.stellReich(), C.L + 5.5);
+        this.stellung = { ...s, tipp: c.laufZiel };
+        const t = s.tr;
+        this.stellung.note = t && t.dist <= this.stellReich() + 0.05 ? ST.qualitaet({ abstand: t.u, y: t.y, seit: t.seit, lauf: t.lauf, volley: t.b === 0, reich: this.stellReich() }) : { q: 0, grund: 'Da kommst du nicht an den Ball' };
+        p.plan = t ? { x: t.x, y: t.y, z: t.z, t: t.t, b: t.b, sx: s.ziel.x, sz: s.ziel.z, lack: Math.max(0, t.rest), stroke: t.u >= 0 ? 'fh' : 'bh' } : null;
+      }
+      ziel = this.stellung.ziel;
+      const dist = Math.hypot(this.ball.pos.x - p.x, this.ball.pos.z - p.z);
+      p.prep = Math.max(clamp((10 - dist) / 6, 0, 1), this.halt ? 0.8 : 0);
+      if (p.plan) p.stroke = p.plan.stroke;
+    } else {
+      p.plan = null; p.prep = Math.max(0, p.prep - dt * 4);
+      // Nach dem eigenen Schlag geht die Figur von allein Richtung Mitte zurück (Laufhilfe „Aus“: sie bleibt stehen)
+      if (!ziel && this.cfg.assist !== 'aus' && this.state === 'rally') { ziel = { x: p.homeX, z: p.dz * p.homeZ }; tempo = 0.75; }
+    }
+    if (!ziel || !['rally', 'serveReady', 'toss'].includes(this.state) || p.missed) ziel = { x: p.x, z: p.z };
+    const dx = ziel.x - p.x, dz = ziel.z - p.z, d = Math.hypot(dx, dz);
+    // rechtzeitig bremsen: höchstens so schnell, dass man bis zum Ziel noch zum Stehen kommt
+    const v = d > 0.02 ? Math.min(p.maxSpeed * tempo, Math.sqrt(1.6 * p.accel * d), d * 9) : 0;
+    this.schritt(p, d > 0.02 ? dx / d * v : 0, d > 0.02 ? dz / d * v : 0, dt);
+    return true;
+  }
+
+  stellFenster() { return ST.fenster(this.P[0].plan ? this.P[0].plan.t : ST.NORMAL); }
+  // Wie lange wird der Knopf beim Treffen gehalten sein, wenn man jetzt nicht loslässt? (0 = nicht gedrückt)
+  stellGehalten() { return this.halt ? Math.max(0.01, (this.P[0].plan ? Math.max(this.P[0].plan.t, this.sinceHit) : this.sinceHit) - this.halt.ab) : 0; }
+  stellSeite(p) { return (p.stroke === 'bh' ? -1 : 1) * p.hand * p.dz; }
+
+  // Alles für die Anzeige (Ladezone, Kreise auf dem Boden) – oder null, wenn gerade nichts zu zeigen ist
+  stellInfo() {
+    if (!this.stell || !this.controls) return null;
+    const p = this.P[0], c = this.controls;
+    if (c.lage === 'aufschlag') return { phase: 'aufschlag', wahl: c.knopfWahl(), kraft: c.knopfKraft() };
+    if (!(this.state === 'rally' && this.ball.lastHitter === 1 && !p.missed)) return { phase: 'warten', wahl: c.knopfWahl(), ziel: this.state === 'rally' ? c.laufZiel : null };
+    const f = this.stellFenster(), seite = this.stellSeite(p), bis = p.plan ? p.plan.t - this.sinceHit : null;
+    const out = { phase: 'ball', wahl: c.knopfWahl(), seite, bis, fenster: f, ziel: c.laufZiel, stelle: this.stellung && this.stellung.ziel, beste: this.beste,
+      q: this.stellung ? this.stellung.note.q : 0, grund: this.stellung ? this.stellung.note.grund : '', schlag: p.stroke };
+    if (this.halt) {
+      out.jetzt = ST.richtung(this.sinceHit - this.halt.ab, f, seite);        // hier steht die Ladezone gerade
+      out.ende = ST.richtung(this.stellGehalten(), f, seite);                 // hier steht sie beim Treffen
+    } else if (bis != null) out.wennJetzt = ST.richtung(Math.max(0, bis), f, seite);   // dorthin ginge der Ball, wenn du JETZT drückst
+    return out;
+  }
+
+  // Ist der Ball am Schläger? Dann schlagen – mit Knopf den gewählten Schlag, ohne Knopf den sicheren Grundschlag.
+  stellSchlag(p) {
+    const b = this.ball, now = this.sinceHit;
+    if (!b.live || b.lastHitter === p.side || p.missed || p.noHit || b.bounces >= 2 || b.pos.z * p.dz <= 0.15) return;
+    const volley = b.bounces === 0;
+    if (volley && (b.isServe || !this.predIn)) return;           // Aufschläge müssen aufspringen, und Bälle ins Aus lässt die Figur durch
+    const f = this.stellFenster(), reich = this.stellReich();
+    const h = this.halt || (this.haltEnde && now - this.haltEnde.los <= ST.LOSLASSEN ? this.haltEnde : null);
+    const gehalten = h ? now - h.ab : 0;
+    const vorn = h ? ST.vornAus(gehalten, f) : ST.VORN;
+    const rel = (b.pos.z - p.z) * p.dz;                          // − = Ball noch vor dir, + = schon hinter dir
+    const dist = Math.hypot(b.pos.x - p.x, b.pos.z - p.z);
+    const zweiter = this.pred.pts[this.pred.pts.length - 1];     // da kommt der Ball zum zweiten Mal auf
+    const letzte = zweiter && zweiter.b >= 2 && zweiter.t - now < 0.07;
+    if (rel < -vorn && !letzte) return;
+    if (dist > reich || b.pos.y > 2.75 || b.pos.y < 0.08) {
+      if (rel > 1.2 || letzte) {
+        p.missed = true;
+        if (this.rek) this.rek.verpasst(this, p, { x: b.pos.x, y: b.pos.y, z: b.pos.z, dist }, 0);
+        this.fx.message(b.pos.y > 2.6 ? 'Zu hoch!' : 'Nicht erreicht!', 'warn');
+      }
+      return;
+    }
+    const from = { x: b.pos.x, y: Math.max(b.pos.y, 0.25), z: b.pos.z };
+    const u = (b.pos.x - p.x) * p.dz * p.hand, fh = u >= 0;
+    p.stroke = fh ? 'fh' : 'bh';
+    const seite = this.stellSeite(p);
+    const N = ST.qualitaet({ abstand: u, y: from.y, seit: this.pred.first ? now - this.pred.first.t : 1, lauf: Math.hypot(p.vx, p.vz) / p.maxSpeed, volley, reich });
+    let raw;
+    if (h) {
+      const w = h.wahl;
+      raw = { type: w.type, aimMode: 'abs', aim: ST.richtung(gehalten, f, seite) * 0.88, depth: w.depth, power: ST.haerte(gehalten, f), committed: true };
+    } else {
+      raw = { ...ST.VON_ALLEIN, aim: -seite * 0.25, committed: true };
+      if (N.q < 0.35) raw.type = 'slice';                        // schlecht gestellt: lieber mit Slice zurückschieben
+    }
+    const o = { from, stretch: 0, volley, incoming: Math.hypot(b.vel.x, b.vel.y, b.vel.z), q: N.q, vorb: h ? ST.vorbereitung(gehalten, f) : 0.8 };
+    const intent = this.humanIntent(p, raw, false);
+    p.hilfe = false;
+    if (this.rek) this.rekInfo = { raw, intent, stretch: 1 - N.q, volley, incoming: o.incoming };
+    const shot = this.buildShot(p, intent, o);
+    shot.hand = p.stroke;
+    this.stellErgebnis = { q: N.q, note: ST.note(N.q), grund: N.grund, knopf: !!h, name: h ? h.wahl.name : 'Von allein', ziel: raw.aim, gehalten, nr: (this.stellErgebnis ? this.stellErgebnis.nr : 0) + 1 };
+    this.launch(p, from, shot, false);
+    this.fx.swing(p.side, shot.type === 'smash' ? 'sv' : p.stroke, from.y, shot.type);
+    this.fx.hit({ side: p.side, speed: shot.speed, power: intent.power, type: shot.type });
+  }
+
   // Wohin würde der Schlag mit der aktuellen Eingabe gehen? (für die Ziel-Anzeige)
   previewTarget() {
     const p = this.P[0];
     if (!p.isHuman || !this.controls) return null;
+    if (this.stell && this.controls.lage !== 'aufschlag') {       // Stellungsspiel: Der Zielkreis ist die Ladezone, er wandert beim Halten
+      const s = this.stellInfo();
+      if (!s || s.phase !== 'ball' || !this.halt) return null;
+      const w = this.halt.wahl, it = this.humanIntent(p, { type: w.type, aimMode: 'abs', aim: s.jetzt * 0.88, depth: w.depth, power: 0.7 }, false);
+      return { x: it.x, z: -it.d, type: it.type, committed: Math.abs(s.jetzt - s.ende) < 0.05, power: 0.7 };
+    }
     const serving = (this.state === 'serveReady' || this.state === 'toss') && this.server === 0;
     // Für den Controller: Wie viele Sekunden noch bis zum Treffen? (negativ = der beste Moment ist schon vorbei)
     let bisTreffen = null;
@@ -453,6 +621,8 @@ export class Match {
     return { x: it.x, z: -it.d, type: it.type, committed: !!raw.committed, power: raw.power ?? 0 };
   }
 
+  aufschlagTempo(p) { const [a, b] = this.echt ? this.echt.aufschlag : [AUFSCHLAG_LANGSAM, AUFSCHLAG_SCHNELL]; return a + (b - a) * p.s; }
+
   buildShot(p, intent, o) {
     const d = this.diff;
     const sigK = p.isHuman ? d.meSigma : d.aiSigma;
@@ -467,7 +637,7 @@ export class Match {
       S = aufschlagWerte(intent.art, intent.schlag);
       S = mitTechnik(S, p.data.technik && p.data.technik.aufschlag[intent.art || 'gerade'], p);
       const z = first ? { tempo: 1, streu: 1, netzfehler: 1 } : S.zweiter;     // zweiter Aufschlag: etwas vorsichtiger
-      vh = S.bogen ? 12 : (AUFSCHLAG_LANGSAM + (AUFSCHLAG_SCHNELL - AUFSCHLAG_LANGSAM) * p.s) * (0.72 + 0.28 * pw) * S.tempo * z.tempo * ballMal() * R.aufschlag;
+      vh = S.bogen ? 12 : this.aufschlagTempo(p) * (0.72 + 0.28 * pw) * (this.echt && !intent.schlag && this.echt.aufschlagArt[intent.art] || S.tempo) * z.tempo * ballMal() * R.aufschlag;
       clear = S.netz;
       sigma = (0.24 + (1 - p.s) * 0.8) * (0.35 + pw * pw) * S.streu * z.streu;
       pNet = (0.02 + 0.09 * pw * (1 - p.s * 0.6)) * S.netzfehler * z.netzfehler;
@@ -476,7 +646,7 @@ export class Match {
       const grund = GRUNDSCHLAEGE.includes(type);
       if (o.volley && (grund || type === 'slice')) type = o.from.y > 2.0 ? 'smash' : 'volley';
       else if (grund && o.from.y > 2.1) type = 'smash';
-      S = schlagWerte(type, intent.schlag);
+      S = schlagWerte(type, this.echt && this.echt.schlag[type] ? { ...this.echt.schlag[type], ...intent.schlag } : intent.schlag);
       S = mitTechnik(S, p.data.technik && p.data.technik.schlag[type], p);
       const tp = Array.isArray(S.tempo) ? S.tempo : [S.tempo || 12, S.tempo || 12];
       const nz = Array.isArray(S.netz) ? S.netz : [S.netz, S.netz];
@@ -489,6 +659,11 @@ export class Match {
       sigma = (0.15 + (1 - ctl) * 0.9) * (0.45 + 0.7 * pw + 2.0 * o.stretch + 0.35 * (o.incoming / 40)) * S.streu;
       vh *= 1 - 0.3 * o.stretch;         // aus der Bedrängnis wird der Schlag schwächer
       pNet = (0.012 + 0.04 * sigma) * S.netzfehler;
+    }
+    // Stellungsspiel: Wie gut du zum Ball stehst, entscheidet über Genauigkeit, Tempo und Netzfehler.
+    if (o.q != null) {
+      const w = ST.wirkung(o.q);
+      sigma *= w.streu * (o.vorb || 1); vh *= w.tempo; pNet *= w.netz;
     }
     // Der Drall des Balls. Die Tabelle gilt für Rechtshänder – bei Linkshändern dreht sich die Seite um.
     // (dz dreht die Zahlen für den Spieler auf der anderen Platzseite nicht um: "rechts" heißt immer rechts in Flugrichtung.)
@@ -539,6 +714,7 @@ export class Match {
     this.predIn = !!f && !this.pred.net && this.inArea(f.x, f.z, p.side, isServe);
     const opp = this.P[1 - p.side];
     opp.plan = null; opp.planAge = 9; opp.missed = false; opp.lastDist = 99;
+    if (this.stell && this.controls) this.stellNachSchlag(p, opp);
     opp.spaetVon = null; opp.spaetSeit = null;        // Controller: ab wann der beste Moment zum Schlagen vorbei ist
     // Taktik des Schlägers: Ein kluger Spieler verrät spät, wohin er spielt – der Gegner reagiert später.
     opp.react = opp.isHuman ? (opp.hilfe ? HILFS_SPAET : this.diff.meReact ?? 0.04) : this.diff.aiReact * (1.15 - 0.3 * opp.t) * (isServe ? 0.65 : 1 + TAKTIK_TARNT * (p.tak - 0.5));
@@ -547,7 +723,7 @@ export class Match {
     this.zugSchlag(p, opp, from, shot, isServe);
     p.plan = null; p.prep = 0;
     p.homeX = f ? clamp(f.x * 0.2, -1.2, 1.2) : 0;
-    p.homeZ = p.netRush ? NETZ_Z : GRUND_Z;
+    p.homeZ = p.netRush ? NETZ_Z : this.grundZ;
     if (opp.isHuman && this.controls) this.controls.begin('rally');
     this.fx.landing(opp.isHuman && this.diff.marker && f && !this.pred.net ? { x: f.x, z: f.z, in: this.predIn } : null);
   }
@@ -678,7 +854,7 @@ export class Match {
     const vor = w === 'vor' ? true : w === 'zurueck' ? false : !p.netRush;
     if (vor === p.netRush) return;
     p.netRush = vor;
-    p.homeZ = vor ? NETZ_Z : GRUND_Z;
+    p.homeZ = vor ? NETZ_Z : this.grundZ;
     p.plan = null; p.planAge = 9;
     if (this.rek) this.rek.notiz('netzwunsch', { s: 0, vor });
     this.fx.message(vor ? 'Ans Netz!' : 'Zurück an die Grundlinie', 'info');
@@ -790,6 +966,7 @@ export class Match {
     const assist = p.isHuman ? (this.cfg.assist || 'voll') : 'voll';
     if (p.noHit) { p.vx = p.vz = 0; return; }
 
+    if (this.stell && p.isHuman && this.stellLaufen(p, dt, incoming)) return;
     if (incoming) {
       p.react -= dt;
       p.planAge += dt;
@@ -847,6 +1024,11 @@ export class Match {
       if (assist === 'aus') { if (Math.abs(m.x) <= 0.15) wx = 0; if (Math.abs(m.f) <= 0.15) wz = 0; }
     }
 
+    this.schritt(p, wx, wz, dt);
+  }
+
+  // Einen Schritt laufen: (wx, wz) ist das gewünschte Tempo
+  schritt(p, wx, wz, dt) {
     // Beschleunigen dauert einen Moment – wie bei echten Spielern
     const ax = wx - p.vx, az = wz - p.vz, al = Math.hypot(ax, az), am = p.accel * dt;
     if (al <= am) { p.vx = wx; p.vz = wz; } else { p.vx += ax / al * am; p.vz += az / al * am; }
@@ -887,7 +1069,8 @@ export class Match {
       sz = p.dz * clamp(sz * p.dz, 0.9, C.L + 5.8);
       const need = Math.hypot(sx - p.x, sz - p.z);
       const time = s.t - now;
-      const lack = Math.max(0, need - p.maxSpeed * Math.max(0, time - 0.17) * 0.95 - 0.15);
+      // (Mit den echten, trägeren Beinen dauert das Loslaufen länger.)
+      const lack = Math.max(0, need - p.maxSpeed * Math.max(0, time - (this.echt ? Math.max(0.17, p.maxSpeed / (2 * p.accel)) : 0.17)) * 0.95 - 0.15);
       let score = lack * 50 + Math.abs(s.y - 0.95) * 1.5 + time * 0.4 + (volley ? 0.2 : 0);
       if (s.y < 0.3) score += 1.5;
       score += Math.max(0, s.z * p.dz - (C.L + 3.5)) * 2;
@@ -903,6 +1086,7 @@ export class Match {
   }
 
   tryHit(p) {
+    if (this.stell && p.isHuman) return this.stellSchlag(p);
     const b = this.ball;
     if (!b.live || b.lastHitter === p.side || p.missed || p.noHit || b.bounces >= 2) return;
     if (b.pos.z * p.dz <= 0.15) return;

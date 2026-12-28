@@ -180,6 +180,12 @@ Geschlagen wird nur mit einem Wisch. Drei Dinge zählen:
 - Mit Laufhilfe „Voll“ wischst du überall auf dem Bildschirm. Bei „Nur seitlich“ oder „Aus“ läufst du wie bei „Touch“ mit dem Finger links (auflegen und ziehen); ein schneller Wisch zählt auch dort als Schlag.
 - Zahlen zum Einstellen: `WISCH_…` oben in `js/controls.js`. Prüfen ohne Gerät: `node tools/wisch.mjs`.
 
+### Stellungsspiel (iPad, neu)
+
+- **Auf den Platz tippen** = dorthin rennt deine Figur. Ohne Knopf schlägt sie von allein einen sicheren Ball.
+- **Runden Knopf halten bis zum Treffen** = richtiger Schlag. Früh drücken = cross, spät = longline. Knopf ziehen = andere Schlagart.
+- **Je besser du zum Ball stehst**, desto genauer und härter wird der Schlag. Ball und Beine sind hier so schnell wie im echten Tennis.
+
 ### Klassik (Maus) – wie in der Python-Version
 
 - Mausrad oder ← → zielen, linke Maustaste halten = Kraft (roter Bereich = Aus), Doppelklick oder rechte Taste = Lob,
