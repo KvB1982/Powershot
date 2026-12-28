@@ -161,6 +161,30 @@ label { display: block; font-size: 13px; color: var(--dim); margin: 12px 0 6px; 
   border-radius: 10px; color: #fff; white-space: nowrap; }
 #aufschlagWahl button.an { background: var(--accent); color: #141a05; border-color: var(--accent); }
 #aufschlagWahl button small { font-weight: 600; opacity: 0.7; margin-right: 4px; }
+/* Steuerung „Stellungsspiel“: runder Schlag-Knopf unten rechts, darüber die Ladezone (js/schlagknopf.js) */
+#schlagKnopf { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(26px, env(safe-area-inset-bottom)); width: clamp(138px, 21vmin, 180px); pointer-events: none; }
+#schlagKnopf[hidden] { display: none; }
+.sk-rund { position: relative; width: 100%; aspect-ratio: 1; border-radius: 50%; background: rgba(8, 20, 34, 0.45); border: 3px solid rgba(255, 255, 255, 0.45); }
+.sk-rund.jetzt { border-color: var(--accent); box-shadow: 0 0 22px var(--accent); }
+.sk-rund.drin { border-color: #fff; background: rgba(8, 20, 34, 0.65); }
+.sk-rund span { position: absolute; transform: translate(-50%, -50%); font-size: 12px; font-weight: 800; color: #fff; text-shadow: 0 1px 3px #000; padding: 2px 4px; border-radius: 8px; white-space: nowrap; }
+.sk-rund span.an { background: var(--accent); color: #141a05; text-shadow: none; }
+.sk-knauf { position: absolute; left: 29%; top: 29%; width: 42%; height: 42%; border-radius: 50%; background: rgba(255, 255, 255, 0.82); color: #0b1a2a; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; }
+.sk-lade { position: relative; height: 22px; margin: 0 0 10px; border-radius: 11px; border: 2px solid rgba(255, 255, 255, 0.7); background: rgba(0, 0, 0, 0.55); display: flex; justify-content: space-between; align-items: center; padding: 0 9px; }
+.sk-lade span { font-size: 11px; color: rgba(255, 255, 255, 0.75); }
+.sk-lade.kraft { background: linear-gradient(90deg, rgba(70, 180, 90, 0.7), rgba(255, 170, 40, 0.8)); }
+.sk-lade.kraft span, .sk-lade.kraft .sk-mitte { visibility: hidden; }
+.sk-mitte { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: rgba(255, 255, 255, 0.5); }
+.sk-zeiger { position: absolute; top: -5px; bottom: -5px; width: 8px; margin-left: -4px; border-radius: 4px; background: #ffe14a; box-shadow: 0 0 6px #000; }
+.sk-zeiger[hidden], .sk-ende[hidden] { display: none; }
+.sk-lade.blass .sk-zeiger { background: rgba(255, 255, 255, 0.45); }
+.sk-ende { position: absolute; top: -7px; bottom: -7px; width: 16px; margin-left: -10px; border: 2px solid #fff; border-radius: 6px; }
+.sk-note { min-height: 40px; margin: 0 -30px 10px; text-align: center; font-size: 14px; color: #fff; text-shadow: 0 1px 4px #000; opacity: 0; transition: opacity 0.2s; display: flex; flex-direction: column; justify-content: flex-end; }
+.sk-note.on { opacity: 1; }
+.sk-note b { font-size: 18px; color: #8fe36b; }
+.sk-note[data-q="mittel"] b { color: #ffd24a; }
+.sk-note[data-q="schlecht"] b { color: #ff8a6b; }
+.sk-note small { font-size: 12px; }
 #trainBox { position: absolute; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%); background: var(--bg);
   border: 1px solid var(--line); border-radius: 12px; padding: 8px 16px; font-weight: 800; font-size: 18px; display: none; text-align: center; }
 #trainBox.on { display: block; }
@@ -187,6 +211,7 @@ label { display: block; font-size: 13px; color: var(--dim); margin: 12px 0 6px; 
 .panel.zug.zu { opacity: 0.6; }
 #hint { position: absolute; left: 0; right: 0; bottom: max(8px, env(safe-area-inset-bottom)); text-align: center; font-size: 13px;
   color: rgba(255, 255, 255, 0.8); text-shadow: 0 1px 4px #000; padding: 0 70px; }
+#hint.mitKnopf { right: 200px; padding: 0 10px 0 70px; }
 #stick { position: fixed; display: none; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%;
   border: 3px solid rgba(255, 255, 255, 0.55); background: rgba(255, 255, 255, 0.08); pointer-events: none; z-index: 11; }
 #stick div { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: rgba(255, 255, 255, 0.75); }

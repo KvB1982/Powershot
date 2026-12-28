@@ -1,11 +1,12 @@
-// Powershot – Steuerung. Fünf Arten:
+// Powershot – Steuerung. Sechs Arten:
 //   klassik : wie in der Python-Version (Mausrad/Pfeile zielen, linke Maustaste halten = Kraft)
 //   touch   : für iPad/Handy (links Joystick, rechts wischen; zwei Finger nach oben = ans Netz, nach unten = Grundlinie)
 //   wisch   : für iPad/Handy, nur wischen: WANN du wischst, bestimmt die Richtung (früh = cross, spät = longline),
 //             WOHIN du wischst, die Schlagart, und WIE SCHNELL, die Härte. Doppelt tippen = ans Netz und zurück.
+//   stellung : für iPad: auf den Platz tippen = hinlaufen, Schlag-Knopf halten bis zum Treffen (siehe js/stellung.js)
 //   profi   : Tastatur, selbst laufen, verschiedene Schläge, Richtung beim Treffen
 //   controller : Switch-Controller (Joy-Con, Pro Controller): Stick, Tasten und – in der iOS-App – Schwingen
-// Dazu kommt, wenn man will, das Laufen mit der Kamera (kamera.js) – das geht mit jeder der fünf Arten zusammen.
+// Dazu kommt, wenn man will, das Laufen mit der Kamera (kamera.js) – das geht mit jeder der sechs Arten zusammen.
 //
 // Das Match fragt die Steuerung ab:
 //   move()        -> { x, f }   Laufrichtung (-1..1), f = nach vorne
@@ -18,6 +19,7 @@
 // Eine Steuerung darf außerdem in "schlag" eigene Zahlen mitgeben, z. B. { top: 3400, seite: -500, tempo: 31 }.
 
 import { R } from './regler.js';      // Regler vom Physik-Labor
+import { schlagAus, MITTE } from './stellung.js';
 import { AUFSCHLAG_ARTEN } from './schlaege.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -161,6 +163,15 @@ export class Controls {
     this.kamera = null;           // wird von app.js gesetzt: Laufen mit der Kamera (siehe kamera.js)
     this.onRek = null;            // Match-Rekorder (js/rekorder.js): bekommt jede Eingabe gemeldet. null = Rekorder aus
     this.rekAlt = null; this.rekHielt = false;
+    // Steuerung „Stellungsspiel“ (js/stellung.js)
+    this.laufZiel = null;         // dorthin soll die Figur laufen: { x, z } auf dem Platz
+    this.aufschlagZiel = null;    // angetippte Stelle im Aufschlagfeld
+    this.lage = 'spiel';          // setzt das Match: 'aufschlag' (du schlägst gleich auf) oder 'spiel'
+    this.knopf = null;            // der Finger auf dem Schlag-Knopf: { id, x, y, nr, t0, lage }
+    this.knopfNr = 0;             // jedes Drücken bekommt eine eigene Nummer
+    this.knopfOrt = null;         // wo der Knopf auf dem Bildschirm liegt: { x, y, r } (setzt js/schlagknopf.js)
+    this.laufFinger = null;       // der Finger, der auf dem Platz liegt
+    this.aufPlatz = null;         // wird von app.js gesetzt: (x, y) auf dem Bildschirm → Stelle auf dem Platz
     this.bind();
   }
 
@@ -174,7 +185,8 @@ export class Controls {
     this.live = null;           // Eingabe, die gerade entsteht (Finger noch auf dem Bildschirm)
   }
 
-  setMode(mode) { this.mode = mode; this.reset(); this.showStick(false); this.finger.clear(); this.zwei = null; this.netzWechsel = null; this.swipe = null; this.stick = { id: null, x0: 0, y0: 0, x: 0, f: 0 }; }
+  setMode(mode) { this.mode = mode; this.reset(); this.showStick(false); this.finger.clear(); this.zwei = null; this.netzWechsel = null; this.swipe = null; this.stick = { id: null, x0: 0, y0: 0, x: 0, f: 0 };
+    this.laufZiel = this.aufschlagZiel = this.knopf = this.laufFinger = null; }
 
   // ctx: 'serve' | 'rally'
   begin(ctx) {
@@ -183,6 +195,7 @@ export class Controls {
     if (this.onRek && ctx === 'rally' && this.committed) this.onRek('geloescht', { art: this.committed.type });
     this.ctx = ctx;
     this.reset();
+    if (ctx === 'serve') this.aufschlagZiel = null;
     if (ctx === 'serve') this.aufschlagArt = null;      // vor jedem Aufschlag gilt wieder der Standard
     this.aim = keepAim;
   }
@@ -214,6 +227,7 @@ export class Controls {
     this.keys[k] = down;
     // Tasten 1 bis 4 wählen die Aufschlagart: 1 = gerade, 2 = Slice, 3 = Kick, 4 = von unten
     if (down && this.ctx === 'serve' && '1234'.includes(k)) this.aufschlagArt = AUFSCHLAG_ARTEN[+k - 1];
+    if (this.mode === 'stellung' && k === ' ') { if (down) this.knopfAn('taste', 0, 0); else if (this.knopf && this.knopf.id === 'taste') this.knopfAus(); return; }
     if (this.mode !== 'profi') return;
     const shot = { ' ': 'drive', j: 'drive', k: 'slice', l: 'lob', i: 'drop', u: 'flach', o: 'topspin' }[k];
     if (!shot) return;
@@ -391,6 +405,7 @@ export class Controls {
       this.lastClick = this.time;
       return;
     }
+    if (this.mode === 'stellung') return this.stellungRunter(e);
     if (this.mode !== 'touch' && this.mode !== 'wisch') return;
     e.preventDefault();
     const r = this.el.getBoundingClientRect();
@@ -409,6 +424,7 @@ export class Controls {
   }
 
   onMove(e) {
+    if (this.mode === 'stellung') return this.stellungZieht(e);
     const wisch = this.mode === 'wisch';
     if (!this.enabled || (this.mode !== 'touch' && !wisch)) return;
     const r = this.el.getBoundingClientRect();
@@ -435,6 +451,7 @@ export class Controls {
       this.commitClassic('drive');
       return;
     }
+    if (this.mode === 'stellung') return this.stellungHoch(e);
     if (this.mode === 'wisch') return this.wischHoch(e);
     if (this.mode !== 'touch') return;
     this.finger.delete(e.pointerId);
@@ -575,6 +592,62 @@ export class Controls {
     return { type: c.type, aimMode: 'abs', aim: this.timingZiel(spaet) * 0.88, depth: c.depth, power: clamp(c.power, 0.2, 1), committed: true, vonOben: true };
   }
 
+  // ---------------------------------------------------------------
+  // Stellungsspiel: ein Finger tippt auf den Platz, der andere hält den Schlag-Knopf
+  // ---------------------------------------------------------------
+  stellungOrt(e) { const r = this.el.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+  stellungRunter(e) {
+    e.preventDefault();
+    const o = this.stellungOrt(e), K = this.knopfOrt;
+    if (!this.knopf && K && Math.hypot(o.x - K.x, o.y - K.y) <= K.r * 1.08) {
+      // Der Punkt, den der Finger zuerst berührt, ist die Mitte – so ist jeder Druck zuerst ein Topspin.
+      this.knopfAn(e.pointerId, o.x, o.y);
+    } else if (this.laufFinger === null) {
+      this.laufFinger = e.pointerId;
+      this.tippePlatz(o);
+    }
+  }
+  stellungZieht(e) {
+    if (!this.enabled) return;
+    const o = this.stellungOrt(e), k = this.knopf;
+    if (k && e.pointerId === k.id) {
+      const r = (this.knopfOrt ? this.knopfOrt.r : 80) * 0.75;
+      let x = (o.x - k.x0) / r, y = -(o.y - k.y0) / r;
+      const l = Math.hypot(x, y);
+      if (l > 1) { x /= l; y /= l; }
+      k.x = x; k.y = y;
+    } else if (e.pointerId === this.laufFinger) this.tippePlatz(o);      // Finger liegen lassen und ziehen: Die Figur folgt
+  }
+  stellungHoch(e) {
+    if (this.knopf && e.pointerId === this.knopf.id) this.knopfAus(e.type === 'pointercancel');
+    else if (e.pointerId === this.laufFinger) this.laufFinger = null;
+  }
+  tippePlatz(o) {
+    const p = this.aufPlatz && this.aufPlatz(o.x, o.y);
+    if (!p) return;
+    if (this.lage === 'aufschlag') this.aufschlagZiel = p; else this.laufZiel = p;
+  }
+  knopfAn(id, x0, y0) {
+    if (!this.enabled || this.knopf) return;
+    this.knopf = { id, x0, y0, x: 0, y: 0, nr: ++this.knopfNr, t0: this.time, lage: this.lage };
+  }
+  knopfAus(abgebrochen) {
+    const k = this.knopf;
+    // Aufschlag: Loslassen wirft den Ball hoch. (Nur, wenn der Knopf auch beim Aufschlag gedrückt wurde.)
+    if (k && !abgebrochen && this.enabled && k.lage === 'aufschlag' && this.lage === 'aufschlag') this.serveOut = this.stellungAufschlag(true);
+    this.knopf = null;
+  }
+  knopfWahl() { return this.knopf ? schlagAus(this.knopf.x, this.knopf.y) : MITTE; }
+  knopfStand() { return this.knopf ? { nr: this.knopf.nr, wahl: this.knopfWahl() } : null; }
+  knopfKraft() { return this.knopf && this.knopf.lage === 'aufschlag' ? clamp((this.time - this.knopf.t0) / 0.8, 0, 1) : 0; }     // Aufschlag: 0,8 s halten = volle Kraft
+  stellungAufschlag(fertig) {
+    const z = this.aufschlagZiel, kraft = this.knopfKraft();
+    const raw = { type: 'serve', art: this.knopfWahl().art || this.aufschlagArt, aim: 0, depth: 0.82, power: 0.5 + 0.5 * kraft, committed: fertig };
+    // aufPlatz-Punkt im Aufschlagfeld → links/rechts (−1 bis 1) und Tiefe. Welches Feld es ist, weiß das Match (feldMitte).
+    if (z) { raw.aim = clamp((z.x - this.feldMitte) / (4.115 / 2 - 0.3), -1, 1); raw.depth = clamp(Math.abs(z.z) / 6.4, 0.5, 0.93); }
+    return raw;
+  }
+
   commitClassic(type) {
     this.charging = false;
     this.type = type;
@@ -680,6 +753,7 @@ export class Controls {
       };
     }
     if (this.mode === 'controller') return { x: this.pad.x, f: this.pad.f };
+    if (this.mode === 'stellung') return { x: 0, f: 0 };
     if (this.stickWartet()) return { x: 0, f: 0 };
     return { x: this.stick.x, f: this.stick.f };
   }
@@ -687,6 +761,7 @@ export class Controls {
   // bisTreffen: nur für den Controller – Sekunden bis zum Treffen (negativ = schon vorbei)
   peek(serving, bisTreffen = null) {
     if (this.mode === 'klassik') return this.classicRaw(!!this.committed);
+    if (this.mode === 'stellung') return this.lage === 'aufschlag' ? this.stellungAufschlag(!!this.knopf) : this.knopf ? { type: this.knopfWahl().type } : null;
     if (this.mode === 'profi') {
       if (this.committed) return this.profiRaw(this.committed);
       if (this.charging) return { ...this.profiRaw({ type: this.type, power: this.power }), committed: false };
@@ -746,7 +821,7 @@ export class Controls {
 
   // Für den Kraftbalken auf dem Bildschirm
   hud() {
-    const show = this.mode !== 'touch' && this.mode !== 'wisch' && this.mode !== 'controller' && (this.charging || !!this.committed);
+    const show = !['touch', 'wisch', 'controller', 'stellung'].includes(this.mode) && (this.charging || !!this.committed);
     const p = this.committed ? this.committed.power : this.power;
     return { show, power: p, max: POWER_MAX, limit: POWER_LIMIT, charging: this.charging, type: this.committed ? this.committed.type : this.type };
   }

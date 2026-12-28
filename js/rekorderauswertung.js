@@ -21,7 +21,7 @@ export const GRENZE = {
   nichtErreicht: 0.35,      // Anteil der verlorenen Punkte, bei denen man gar nicht an den Ball kam
 };
 
-export const STEUERUNG_NAME = { klassik: 'Maus (Klassik)', profi: 'Tastatur (Profi)', touch: 'Touch', wisch: 'Wischen', controller: 'Controller / Uhr / iPhone-Schläger' };
+export const STEUERUNG_NAME = { klassik: 'Maus (Klassik)', profi: 'Tastatur (Profi)', touch: 'Touch', wisch: 'Wischen', stellung: 'Stellungsspiel', controller: 'Controller / Uhr / iPhone-Schläger' };
 export const GRUND_NAME = { zu_frueh: 'zu früh (Eingabe verfallen)', zu_spaet: 'zu spät (Eingabe kam nach dem Ball)', keine_eingabe: 'gar nicht geschlagen', nicht_erreicht: 'nicht hingekommen' };
 const ENDE_NAME = { ass: 'Ass', winner: 'Winner', aus: 'Aus', netz: 'Netz', doppelfehler: 'Doppelfehler' };
 

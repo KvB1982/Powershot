@@ -159,6 +159,11 @@ export class Game3D {
     this.blob = flatMesh(new THREE.CircleGeometry(0.11, 14), 0x000000, 0.35);
     this.landing = flatMesh(new THREE.RingGeometry(0.3, 0.44, 28), 0xf6f04a, 0.95);
     this.landingDot = flatMesh(new THREE.CircleGeometry(0.09, 12), 0xf6f04a, 0.95);
+    // Steuerung „Stellungsspiel“: gelber Kreis = dorthin läufst du, grüner Kreis = hier stehst du gut zum Ball
+    this.laufRing = flatMesh(new THREE.RingGeometry(0.3, 0.42, 28), 0xffe14a, 0.9);
+    this.gutRing = flatMesh(new THREE.RingGeometry(0.55, 0.68, 32), 0x6df08a, 0.75);
+    this.laufRing.visible = this.gutRing.visible = false;
+    this.gutRingAn = true;
     this.aimRing = flatMesh(new THREE.RingGeometry(0.34, 0.5, 28), 0xffa024, 0.95);
     this.boxGlow = flatMesh(new THREE.PlaneGeometry(1, 1), 0xffffff, 0.16);
     this.marks = [];
@@ -337,7 +342,7 @@ export class Game3D {
     this.match = null;
     this.einlauf = null;
     this.clearZones();
-    this.landing.visible = this.landingDot.visible = this.aimRing.visible = this.aimLine.visible = this.boxGlow.visible = false;
+    this.landing.visible = this.landingDot.visible = this.aimRing.visible = this.aimLine.visible = this.boxGlow.visible = this.laufRing.visible = this.gutRing.visible = false;
     this.zugFeld[0].visible = this.zugFeld[1].visible = this.zugLinie.visible = false;
   }
 
@@ -559,6 +564,15 @@ export class Game3D {
     pos.needsUpdate = true; col.needsUpdate = true;
   }
 
+  // Wo auf dem Platz liegt der Bildschirm-Punkt (x, y)? Ein Strahl von der Kamera durch den Punkt bis zum Boden.
+  platzPunkt(x, y) {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const v = new THREE.Vector3((x - r.left) / r.width * 2 - 1, 1 - (y - r.top) / r.height * 2, 0.5).unproject(this.camera).sub(this.camera.position);
+    if (v.y > -1e-4) return null;            // zeigt in den Himmel
+    const k = -this.camera.position.y / v.y;
+    return { x: this.camera.position.x + v.x * k, z: this.camera.position.z + v.z * k };
+  }
+
   // Rennt ein Spieler schnell und bleibt plötzlich stehen, quietschen die Schuhe (auf Sand rutscht er)
   bremsTon(i, p, dt, m) {
     const tempo = Math.hypot(p.vx || 0, p.vz || 0);
@@ -654,6 +668,13 @@ export class Game3D {
     } else {
       this.aimRing.visible = this.aimLine.visible = false;
     }
+
+    // Stellungsspiel: wohin die Figur läuft und wo man gut steht
+    const si = m.stellInfo ? m.stellInfo() : null;
+    this.laufRing.visible = !!(si && si.ziel);
+    if (this.laufRing.visible) this.laufRing.position.set(si.ziel.x, 0.021, si.ziel.z);
+    this.gutRing.visible = !!(si && si.beste && this.gutRingAn);
+    if (this.gutRing.visible) this.gutRing.position.set(si.beste.x, 0.02, si.beste.z);
 
     // Spielzug-Training: Zielfeld für den nächsten Schritt zeigen (es blinkt sanft)
     const zs = m.zugStand ? m.zugStand() : null, zo = zs && zs.zone;
