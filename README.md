@@ -46,8 +46,9 @@ Außerdem (Stand 28. Dezember 2026):
   (Einstellungen → Match → „Fehler erklären“).
 - **Spannung im Match:** Meldungen bei Serien und Aufholjagden, ein Streifen mit den letzten acht Punkten, in der Karriere eine
   Match-Aufgabe zum Aussuchen, danach der „Punkt des Matches“ als Wiederholung (Einstellungen → Match → „Spannung im Match“).
-- **Vereinsanlage:** ITF-Turniere und die Liga spielt man vor einem Vereinsheim mit Terrasse, gebaut mit Blender
-  (`tools/blender/vereinsanlage.py`).
+- **Vereinsanlage:** ITF-Turniere und die Liga spielt man vor einem Vereinsheim mit Terrasse, im Süden weiß mit Bögen,
+  in den Bergen aus Holz. Challenger-Turniere haben eine eigene Anlage mit Stahlrohr-Tribünen, Zelten und Imbisswagen.
+  Alles gebaut mit Blender (`tools/blender/`).
 - **Einlaufszene vor dem Match:** Die Spieler kommen herein, schlagen sich ein, dann zeigt das Spiel zwei Steckbriefe. Die lange Szene
   kommt nur, wenn das Stadion neu ist; sonst nur die Steckbriefe (Einstellungen → Match → „Einlaufen vor dem Match“).
 - **Physik-Labor** (ganz unten im Hauptmenü): Schieberegler für Ball, Beine, Gegner und Hilfen, gleich ausprobieren, als eigene

@@ -9,18 +9,21 @@
 import * as THREE from 'three';
 import { Stadium } from '/js/stadium.js';
 import { LIGA, KLEINE_TURNIERE } from '/js/kleinetour.js';
-const suche = (stadt) => KLEINE_TURNIERE.find((t) => t.city === stadt && t.cat === 'ITF');
+const suche = (stadt) => KLEINE_TURNIERE.find((t) => t.city === stadt && t.cat !== 'A250');
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.setSize(innerWidth, innerHeight); document.body.append(r.domElement);
 const szene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.5, 400), st = new Stadium(szene);
 const ORTE = {
   Liga: LIGA,
   Monastir: suche('Monastir'),
-  Heilbronn: suche('Heilbronn') || LIGA,
+  Heilbronn: suche('Heilbronn'),
+  Bolzano: suche('Bolzano'), Faro: suche('Faro'), Antalya: suche('Antalya'),
+  Braunschweig: suche('Braunschweig'), Neapel: suche('Neapel'), Phoenix: suche('Phoenix'), Ilkley: suche('Ilkley'),
+  ChAbend: { ...suche('Karlsruhe'), theme: { ...suche('Karlsruhe').theme, night: true, sky: 0x0a1420 } },
   Abend: { ...LIGA, city: 'Saarlouis', theme: { ...LIGA.theme, night: true, sky: 0x0a1420 } },
 };
 // Blick: Kamera-Ort, wohin sie schaut, Blickwinkel in der Breite
-const BLICKE = { Fernsehen: [[0, 12, 46], [0, 0, 1.2], 23], Nah: [[2, 6.4, 23.5], [0, 1, -8], 62], Oben: [[-30, 26, 34], [0, 0, -6], 60], Vereinsheim: [[5, 3.2, -14], [-1, 1.6, -30], 62], Links: [[6, 2.2, 10], [-22, 1.5, 2], 62], Rechts: [[-6, 3, 4], [24, 1.5, -4], 62] };
+const BLICKE = { Fernsehen: [[0, 12, 46], [0, 0, 1.2], 23], Nah: [[2, 6.4, 23.5], [0, 1, -8], 62], Oben: [[-30, 26, 34], [0, 0, -6], 60], Vereinsheim: [[5, 3.2, -14], [-1, 1.6, -30], 62], Hinten: [[9, 7, -8], [-3, 2.5, -30], 62], Zelte: [[-21.5, 4.5, 14], [-31, 1.5, -6], 62], Tribuene: [[-3, 2.2, 8], [16, 2.2, -4], 62], Weit: [[46, 34, 46], [0, 0, -5], 62], Links: [[6, 2.2, 10], [-22, 1.5, 2], 62], Rechts: [[-6, 3, 4], [24, 1.5, -4], 62] };
 let ziel = new THREE.Vector3(), an = false;
 const blick = (n) => { const [a, b, w] = BLICKE[n]; cam.position.set(...a); ziel.set(...b); cam.near = n === 'Fernsehen' ? 26.8 : 0.5; cam.fov = 2 * Math.atan(Math.tan(w * Math.PI / 360) / cam.aspect) * 180 / Math.PI; cam.updateProjectionMatrix(); };
 const ort = (n, q) => { cam.near = 0.5; st.build(ORTE[n], q || 'hoch'); st.setBoard(['Du  4 3', 'Gegner  6 2'], '30 : 15'); };

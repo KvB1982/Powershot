@@ -71,7 +71,7 @@ const settings = Object.assign({
   blick: 'tv',             // Blick auf den Platz im Match: 'tv' (wie im Fernsehen) oder 'nah' (dicht hinter dir)
   tempo: 'schnell',        // Spieltempo im Match: 'echt', 'schnell' oder 'turbo' (siehe TEMPO_MAL)
   stellKreis: 'an',        // Steuerung „Stellungsspiel“: grüner Kreis „hier stehst du gut“: 'an' oder 'aus'
-  verein: 'an',            // kleine Turniere: 'an' = Vereinsanlage mit Vereinsheim, 'aus' = die alten Beton-Tribünen
+  verein: 'an',            // kleine Turniere: 'an' = eigene Anlagen (Vereinsheim bei ITF und Liga, Stahlrohr-Tribünen beim Challenger), 'aus' = die alten Beton-Tribünen
   schweif: 'aus',          // leuchtender Schweif hinter dem Ball: 'aus' oder 'an'
   einlauf: 'erst',         // Einlaufszene vor dem Match: 'erst' (ganz nur beim ersten Match in einem Stadion, sonst kurz), 'an' (immer ganz), 'kurz' (nur Steckbriefe) oder 'aus'
   spannung: 'an',          // Meldungen im Match („Breakball abgewehrt!“), Schwung-Streifen auf der Tafel, Punkt des Matches: 'an' oder 'aus'
@@ -297,6 +297,7 @@ actions.neuImSpiel = () => {
       <p><b>Geschichte in der Saison:</b> Auch dein Profi hat jetzt eine Geschichte: sechs Kapitel im Jahr mit je drei Sternen. Reporter Rudi wettet, dass du scheiterst. Hast du am Jahresende genug Sterne, muss er Ballkind spielen. Vor jedem Match gibt dir Betreuer Bruno eine Aufgabe.</p>
       <p><b>Fehler erklären:</b> Hast du einen Punkt verloren, steht kurz da, woran es lag, zum Beispiel „zu nah an die Seitenlinie gezielt“. Im Ergebnis siehst du, was am häufigsten war, und bekommst einen Tipp.</p>
       <p><b>Spannung im Match:</b> Der Streifen unter dem Spielstand zeigt, wer die letzten Punkte gemacht hat (gelb = du). Nach dem Match kannst du dir mit „▶ Punkt des Matches“ den schönsten Ballwechsel noch einmal ansehen. Aus: Einstellungen → Match.</p>
+      <p><b>Wo du spielst:</b> Kleine Turniere (ITF und Liga) spielst du beim Tennisverein: mal vor einem Haus mit roten Ziegeln, im Süden vor einem weißen Haus mit Bögen, in den Bergen vor einem Holzhaus. Beim Challenger stehen Tribünen aus Stahlrohr, Zelte und Imbisswagen. Erst danach kommen die großen Stadien. Ändern: Einstellungen → Bild und Kamera.</p>
       <p><b>Einlaufen vor dem Match:</b> In einem neuen Stadion kommen die Spieler herein und schlagen sich ein, danach siehst du nur noch kurz die Steckbriefe. Antippen springt weiter. Ändern: Einstellungen → Match.</p>
       <p><b>Schiedsrichter und Publikum:</b> Der Schiedsrichter sagt den Spielstand auf Englisch an wie im Fernsehen, die Linienrichter rufen „Out!“. Das Publikum reagiert auf den Punkt. Lautstärke, Deutsch oder ganz aus: Einstellungen → Ton.</p>
       <p><b>Steuerung Stellungsspiel:</b> Neu fürs iPad: Du tippst auf den Platz, wohin deine Figur laufen soll, und hältst einen Knopf für den Schlag. Wer gut steht, trifft gut. Ausprobieren: Einstellungen → Steuerung.</p>
@@ -622,7 +623,7 @@ ${optionRow('Spieltempo', 'tempo', { echt: 'Echt', schnell: 'Schnell', turbo: 'T
       ${optionRow('Blick auf den Platz', 'blick', { tv: 'Wie im Fernsehen', nah: 'Nah am Spieler' })}
       <p class="dim" style="margin:6px 0 0;font-size:13px">Der Platz hat immer die echten Maße (23,77 m lang). „Wie im Fernsehen“ schaut von weit hinten und oben –
         beide Spieler sehen ähnlich groß aus. „Nah am Spieler“ ist der alte Blick: du bist groß, der Gegner klein.</p>
-${optionRow('Kleine Turniere', 'verein', { an: 'Vereinsanlage', aus: 'Tribünen' })}
+${optionRow('Kleine Turniere', 'verein', { an: 'Eigene Anlagen', aus: 'Alte Tribünen' })}
 ${optionRow('Schweif am Ball', 'schweif', { aus: 'Aus', an: 'An' })}
       `)}
     ${setGruppe('gelaende', '🏟️ Turniergelände', S.gelaende === 'reit' ? 'Wie im Reitturnier' : 'Mit freier Kamera', `
