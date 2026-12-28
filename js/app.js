@@ -33,6 +33,8 @@ import * as KT from './kleinetour.js';
 import * as KA from './kalender.js';
 import * as AB from './ausbau.js';
 import * as PL from './planer.js';
+import * as GS from './geschichte.js';
+import { Spannung, AUFGABEN as MATCH_AUFGABEN, LOHN as AUFGABEN_LOHN, STREIFEN, besterPunkt } from './spannung.js';
 import * as SE from './season.js';
 import * as PS from './profisaison.js';
 import * as SZ from './spielzuege.js';
@@ -66,6 +68,7 @@ const settings = Object.assign({
   tempo: 'schnell',        // Spieltempo im Match: 'echt', 'schnell' oder 'turbo' (siehe TEMPO_MAL)
   schweif: 'aus',          // leuchtender Schweif hinter dem Ball: 'aus' oder 'an'
   einlauf: 'erst',         // Einlaufszene vor dem Match: 'erst' (ganz nur beim ersten Match in einem Stadion, sonst kurz), 'an' (immer ganz), 'kurz' (nur Steckbriefe) oder 'aus'
+  spannung: 'an',          // Meldungen im Match („Breakball abgewehrt!“), Schwung-Streifen auf der Tafel, Punkt des Matches: 'an' oder 'aus'
   rekorder: 'aus',         // Match-Rekorder: 'aus' oder 'an' (schreibt jedes Match mit, siehe js/rekorder.js)
 }, (() => { try { return JSON.parse(localStorage.getItem(SET_KEY)) || {}; } catch (e) { return {}; } })());
 // Welche Spielzüge hast du schon gelernt? { id: { t: im Training geschafft, m: im Match geschafft } }
@@ -202,7 +205,7 @@ const pageOf = (id) => { const p = D.playerById(id); return p ? Math.floor((p.ra
 const pagePlayers = (page) => D.PLAYERS.slice(page * 20, page * 20 + 20);
 const pageTabs = (act, page) => `<div class="row tabs">${Array.from({ length: Math.ceil(D.PLAYERS.length / 20) }, (_, i) =>
   `<button class="${i === page ? 'sel' : ''}" data-a="${act}" data-v="${i}">${i ? '' : 'Platz '}${i * 20 + 1}–${i * 20 + 20}</button>`).join('')}</div>`;
-const getPlayer = (id) => (id === 'me' ? CA.mePlayer(career) : D.playerById(id));
+const getPlayer = (id) => (id === 'me' ? CA.mePlayer(career) : ctxT && ctxT.career && GS.istRivale(career, id) ? GS.rivale(career) : D.playerById(id));      // dein Rivale wird mit dir zusammen stärker
 // Karriere und Saison haben beide ein „Profileben“ (Turniertage, Frische, Abend …). Diese zwei Helfer liefern das Richtige:
 //   lebenC()  = der Spielstand, mit dem turniertag.js rechnet (Karriere: career · Saison: season.profi)
 //   ichJetzt() = deine Figur mit allen Pluspunkten von heute
@@ -274,7 +277,9 @@ actions.neuImSpiel = () => {
     </table></div>
     <div class="panel"><h3 style="margin-top:0">Gut zu wissen</h3>
       <p><b>Schwierigkeit:</b> ${Object.keys(STUFE_TEXT).map((k) => `<b>${D.DIFFICULTY[k].name}</b> – ${STUFE_TEXT[k]}`).join(' ')}</p>
-      <p><b>Physik-Labor</b> (ganz unten im Hauptmenü): Für Tüftler. Mit Schiebereglern stellst du ein, wie schnell der Ball ist, wie hoch er springt, wie stark der Gegner ist – und probierst es gleich aus. Was dir gefällt, speicherst du als eigene Stufe für das Freie Spiel.</p>
+      <p><b>Physik-Labor</b> (ganz unten im Hauptmenü): Für Tüftler. Mit Schiebereglern stellst du ein, wie schnell der Ball ist, wie hoch er springt, wie stark der Gegner ist – und probierst es gleich aus. Was dir gefällt, speicherst du als eigene Stufe für das Freie Spiel und das Training.</p>
+      <p><b>Geschichte in der Karriere:</b> Deine Karriere hat sieben Kapitel mit je drei Zielen und einer Belohnung. Clara, deine Trainerin aus dem Verein, stellt dir vor jedem Match drei Aufgaben zur Auswahl. Und dann ist da noch dein Rivale: Er wird mit dir zusammen besser. Alles steht im Reiter „Geschichte“.</p>
+      <p><b>Spannung im Match:</b> Der Streifen unter dem Spielstand zeigt, wer die letzten Punkte gemacht hat (gelb = du). Nach dem Match kannst du dir mit „▶ Punkt des Matches“ den schönsten Ballwechsel noch einmal ansehen. Aus: Einstellungen → Match.</p>
       <p><b>Einlaufen vor dem Match:</b> In einem neuen Stadion kommen die Spieler herein und schlagen sich ein, danach siehst du nur noch kurz die Steckbriefe. Antippen springt weiter. Ändern: Einstellungen → Match.</p>
       <p><b>Schiedsrichter und Publikum:</b> Der Schiedsrichter sagt den Spielstand auf Englisch an wie im Fernsehen, die Linienrichter rufen „Out!“. Das Publikum reagiert auf den Punkt. Lautstärke, Deutsch oder ganz aus: Einstellungen → Ton.</p>
       <p><b>Handy als Schläger:</b> Dein Handy kann der Schläger sein. Einstellungen → Steuerung → „Handy als Schläger verbinden“ zeigt einen QR-Code zum Abfotografieren.</p>
@@ -480,6 +485,8 @@ actions.settings = (v) => {
       ${optionRow('Taktische Spielzüge', 'spielzuege', { aus: 'Aus', an: 'An' })}
       <p class="dim" style="margin:6px 0 0;font-size:13px">Mit „An“ zählen im Match die Spielzüge, die du im Training gelernt hast (${SZ.gelerntAnzahl(zugSpeicher)} von ${SZ.ZUG_IDS.length}).
         Ein richtig gespielter Spielzug setzt den Gegner unter Druck. Auch der Computer spielt dann seine Lieblings-Spielzüge.</p>
+      ${optionRow('Spannung im Match', 'spannung', { an: 'An', aus: 'Aus' })}
+      <p class="dim" style="margin:6px 0 0;font-size:13px">Meldungen wie „Breakball abgewehrt!“, der Streifen mit den letzten Punkten auf der Tafel und nach dem Match der „Punkt des Matches“ zum Anschauen. Ball und Gegner werden davon nicht anders.</p>
 ${optionRow('Spieltempo', 'tempo', { echt: 'Echt', schnell: 'Schnell', turbo: 'Turbo' })}
       <p class="dim" style="margin:6px 0 0;font-size:13px">Wie schnell die Zeit im Match läuft. „Schnell“ spielt alles 10 % flotter ab (Ball und Spieler zusammen),
         „Turbo“ 22 %. Je schneller, desto weniger Zeit hast du zum Schlagen.</p>
@@ -1065,7 +1072,7 @@ actions.training = (v) => {
       <button class="big" data-a="train" data-v="aufschlag${fromCareer ? ':c' : ''}">Aufschlag <small>12 Aufschläge auf die Zielfelder</small></button>
       ${fromCareer ? '' : `<button class="big" data-a="spielzuege">Spielzüge lernen <small>${SZ.gelerntAnzahl(zugSpeicher)} von ${SZ.ZUG_IDS.length} gelernt · Schritt für Schritt mit Zielfeld</small></button>`}
     </div>
-    ${!fromCareer && labor.stufen.length ? `<div class="panel"><h3 style="margin-top:0">Regler: ${eigene ? '⭐ ' + esc(eigene.name) : 'Normal'}</h3><div class="row">
+    ${!fromCareer && labor.stufen.length ? `<div class="panel"><h3 style="margin-top:0">Ball und Gegner: ${eigene ? '⭐ ' + esc(eigene.name) : 'normal'}</h3><div class="row">
       <button class="${eigene ? '' : 'sel'}" data-a="trainStufe" data-v="">Normal</button>
       ${labor.stufen.map((e) => `<button class="${eigene && eigene.id === e.id ? 'sel' : ''}" data-a="trainStufe" data-v="${e.id}">⭐ ${esc(e.name)}</button>`).join('')}</div>
       <p class="dim" style="margin:8px 0 0;font-size:13px">Deine eigenen Stufen aus dem Physik-Labor gelten auch für Ballmaschine und Aufschlag-Training – wenn du magst. Im Training der Karriere bleibt alles normal.</p></div>` : ''}`);
@@ -1181,6 +1188,42 @@ actions.tourStart = () => {
 
 // Gemeinsame Turnier-Ansicht (einzelnes Turnier und Karriere)
 let ctxT = null;
+// ---------------------------------------------------------------
+// Die Geschichte der Karriere (geschichte.js): was Clara und der Rivale sagen, Match-Aufgaben, Kapitel
+// ---------------------------------------------------------------
+const spruch = (bild, wer, text) => `<div class="spruch"><span class="bild">${bild}</span><span><b>${esc(wer)}</b><br>„${esc(text)}“</span></div>`;
+// Vor dem Match: Ist es ein Duell mit dem Rivalen? Und welche Aufgabe nimmst du dir vor?
+const matchKennung = () => `${career.season}:${career.week}:${ctxT.def.id}:${ctxT.T.rounds.length}`;
+function vorMatchHtml(oppId) {
+  const c = career, S = c.story, W = GS.aufgabenFuer(c, matchKennung()), R = GS.istRivale(c, oppId) ? GS.rivale(c) : null;
+  return `${R ? `<div class="panel duell"><h3 style="margin-top:0">⚡ Duell gegen deinen Rivalen · ${S.duelle[0]}:${S.duelle[1]}</h3>${spruch('😤', R.name, GS.rivaleSpruch(c))}</div>` : ''}
+    <div class="panel"><h3 style="margin-top:0">🎯 Clara: „Was nimmst du dir heute vor?“</h3>
+      <div class="row">${W.liste.map((id) => { const A = MATCH_AUFGABEN[id]; return `<button class="auftrag ${W.gewaehlt === id ? 'sel' : ''}" data-a="matchAufgabe" data-v="${id}">${['', '🟢', '🟡', '🔴'][A.stufe]} ${esc(A.text)} <small>+${AUFGABEN_LOHN[A.stufe]} Erfahrung</small></button>`; }).join('')}</div>
+      <p class="dim klein">Die Erfahrung bekommst du auch, wenn du das Match verlierst.</p></div>`;
+}
+actions.matchAufgabe = (id) => { GS.aufgabeWaehlen(career, id); CA.saveCareer(career); keepScroll(renderTournament); };
+// Nach dem Match: was Clara und der Rivale sagen, und was du geschafft hast
+function nachMatchHtml() {
+  const N = career.story && career.story.nach;
+  if (!N) return '';
+  return `<div class="panel">${N.duell ? spruch('😤', `${N.duell.name} · Duelle ${N.duell.bilanz[0]}:${N.duell.bilanz[1]}`, N.duell.text) : ''}${spruch('👩‍🏫', GS.CLARA, N.clara)}
+    ${N.aufgabe ? `<p class="${N.aufgabe.geschafft ? 'plus' : 'dim'}">🎯 Match-Aufgabe „${esc(N.aufgabe.text)}“: ${N.aufgabe.geschafft ? `<b>geschafft! +${N.aufgabe.xp} Erfahrung</b>` : 'heute nicht geschafft'}</p>` : ''}
+    ${(N.ziele || []).map((t) => `<p class="gold">✅ Ziel in deiner Geschichte geschafft: <b>${esc(t)}</b></p>`).join('')}</div>`;
+}
+const lohnText = (l) => [l.geld ? money(l.geld) : '', l.xp ? `${l.xp} Erfahrung` : '', l.fans ? `${l.fans} ${l.fans === 1 ? 'Fan-Stern' : 'Fan-Sterne'} ⭐` : ''].filter(Boolean).join(' · ');
+const zieleHtml = (c) => `<div class="aufgaben">${GS.ziele(c).map((z) => `<div class="aufg${z.fertig ? ' ok' : ''}"><span class="bild">${z.fertig ? '✅' : '⬜'}</span><span class="was"><b>${esc(z.text)}</b>${z.stand ? `<small>${esc(z.stand)}</small>` : ''}</span></div>`).join('')}</div>`;
+// Eine Kapitel-Karte: Ein Kapitel beginnt oder ist geschafft
+function storyKarte() {
+  const { art, kap } = career.story.karten[0], K = GS.KAPITEL[kap];
+  if (!K) { career.story.karten.shift(); return renderCareer(); }
+  if (art === 'ende') sound.geschafft();
+  show(`<div class="panel modal kapitel"><div class="kapbild">${K.bild}</div><p class="center dim">Kapitel ${kap + 1} von ${GS.KAPITEL.length}${art === 'ende' ? ' · geschafft!' : ''}</p>
+    <h2 class="${art === 'ende' ? 'gold' : ''}">${esc(K.name)}</h2><p>${esc(art === 'ende' ? K.ende : K.text)}</p>
+    ${art === 'ende' ? `<p class="center gold"><b>🎁 ${lohnText(K.lohn)}</b></p>` : `${kap === career.story.kap ? zieleHtml(career) : ''}<p class="center dim">Belohnung: ${lohnText(K.lohn)}</p>`}
+    ${art === 'anfang' && career.story.alt ? '<p class="dim klein">Neu in der Karriere: Deine Geschichte mit Kapiteln, einem Rivalen und Match-Aufgaben. Dein Spielstand bleibt, wie er ist.</p>' : ''}
+    <div class="center"><button class="primary" data-a="storyWeiter">Weiter ›</button></div></div>`);
+}
+actions.storyWeiter = () => { career.story.karten.shift(); career.story.alt = false; CA.saveCareer(career); renderCareer(); };
 let baumTeil = null;      // welches Achtel eines großen Turnierbaums man sich gerade ansieht (null = das eigene)
 function renderTournament() {
   const { T, def } = ctxT;
@@ -1210,7 +1253,7 @@ function renderTournament() {
   } else if (m) {
     const oppId = m.a === T.humanId ? m.b : m.a;
     const opp = getPlayer(oppId), me = ctxT.season ? ichJetzt(oppId) : getPlayer(T.humanId);
-    top = `${ctxT.season ? saisonVorMatch(oppId) : ''}<div class="panel"><div class="center dim">${def.cat === 'LIGA' ? 'Liga-Spiel' : D.ROUND_NAMES[label]}${m.group != null ? ' · Gruppe ' + 'AB'[m.group] : ''}</div>
+    top = `${ctxT.season ? saisonVorMatch(oppId) : ''}${ctxT.career && career.story && def.cat !== 'LIGA' ? vorMatchHtml(oppId) : ''}<div class="panel"><div class="center dim">${def.cat === 'LIGA' ? 'Liga-Spiel' : D.ROUND_NAMES[label]}${m.group != null ? ' · Gruppe ' + 'AB'[m.group] : ''}</div>
       <div class="vs"><div><div class="who">${flag(me.country)} ${esc(me.short)}</div><div class="dim">Stärke ${D.overall(me.stats)}</div></div>
       <div class="x">gegen</div>
       <div><div class="who">${flag(opp.country)} ${esc(opp.short)}</div><div class="dim">${def.cat === 'LIGA' ? 'Spieler des anderen Vereins' : T.players[oppId].seed ? 'Nr. ' + T.players[oppId].seed + ' der Setzliste' : 'nicht gesetzt'} · Stärke ${D.overall(opp.stats)}</div></div></div>
@@ -1221,6 +1264,7 @@ function renderTournament() {
   }
   // In der Saison kommt man vom Turnier zurück zur Übersicht (das Turnier bleibt gespeichert)
   const zurueck = ctxT.season ? '<button class="ghost" data-a="saison" data-v="start">‹ Saison</button>' : '';
+  if (ctxT.career) top = nachMatchHtml() + top;
   show(`<div class="bar">${zurueck}<h2>${def.name} ${catTag(def)}</h2><span class="dim">${def.city} · ${D.SURFACE_NAMES[def.surface]}</span></div>${top}${bracketHtml(T, def, baumTeil)}`);
   // Pokal nach einem eigenen Turniersieg: Grand Slam = Silberpokal, ATP Finals = Stern, alle anderen = Goldpokal
   const pokalBild = document.getElementById('pokal');
@@ -1238,13 +1282,17 @@ actions.tourPlay = () => {
   const m = TN.humanMatch(T);
   const oppId = m.a === T.humanId ? m.b : m.a;
   const roundIdx = T.rounds.length;
+  const mitStory = !!ctxT.career && !!career.story && def.cat !== 'LIGA', duell = mitStory && GS.istRivale(career, oppId);
+  if (ctxT.career && career.story) career.story.nach = null;          // was nach dem letzten Match gesagt wurde, ist vorbei
   startMatch({
+    aufgabe: mitStory ? GS.aufgabenFuer(career, matchKennung()).gewaehlt : null,
     me: ctxT.season ? ichJetzt(oppId) : getPlayer(T.humanId), opp: getPlayer(oppId), def, title: def.cat === 'LIGA' ? def.name : `${def.name} · ${D.ROUND_NAMES[TN.currentLabel(T)]}`,
     finale: def.cat !== 'LIGA' && TN.currentLabel(T) === 'F',
-    bilanz: ctxT.season && season && season.profi ? season.profi.h2h[oppId] : null,      // Saison: deine Siege und Niederlagen gegen diesen Gegner (für den Steckbrief)
+    bilanz: ctxT.season && season && season.profi ? season.profi.h2h[oppId] : duell ? [...career.story.duelle] : null,      // Saison: deine Siege und Niederlagen gegen diesen Gegner (für den Steckbrief)
     onEnd: (res) => {
       TN.playRound(T, { winner: res.won ? T.humanId : oppId, score: res.score, setDiff: res.setDiff });
       let danach = renderTournament;
+      const aufgabe = mitStory && career.story.wahl ? career.story.wahl.gewaehlt : null;
       if (ctxT.season) {
         // Saison: müde werden, Bilanz gegen diesen Gegner, Rivalen-Duell, Erfahrung (profisaison.js)
         const r = PS.matchGespielt(season, res.won, oppId, roundIdx);
@@ -1252,9 +1300,13 @@ actions.tourPlay = () => {
       }
       if (ctxT.career) {
         // Müde werden, Saiten abnutzen, Erfahrung sammeln
-        const ups = CA.matchGespielt(career, res.won, roundIdx);
+        let ups = CA.matchGespielt(career, res.won, roundIdx);
+        if (mitStory) {
+          const z = res.spannung || {}, pkt = res.stats ? [res.stats[0].points, res.stats[1].points] : null;
+          ups += CA.geschichteNachMatch(career, { gewonnen: res.won, gegner: oppId, aufgabe, geschafft: !!z.geschafft, zaehler: z.z || null, knapp: !!pkt && pkt[0] >= pkt[1] * 0.75 });
+        }
         CA.saveCareer(career);
-        if (ups) danach = () => showInfo('Level ' + career.level + '!', 'Du hast 3 neue Fähigkeitspunkte bekommen. Verteile sie im Karriere-Menü unter „Fähigkeiten“.', 'tourShow');
+        if (ups) danach = () => showInfo('Level ' + career.level + '!', `Du hast ${ups * CA.PUNKTE_PRO_LEVEL} neue Fähigkeitspunkte bekommen. Verteile sie im Karriere-Menü unter „Fähigkeiten“.`, 'tourShow');
       }
       // Finale gewonnen? Dann gibt es zuerst die Siegerehrung im Stadion (nicht beim Liga-Spiel).
       if (T.done && T.champion === T.humanId && def.cat !== 'LIGA') return siegerehrung(getPlayer(oppId), danach);
@@ -1995,6 +2047,7 @@ function wocheZeigen(s) {
   lines.push(`Du stehst jetzt auf <b>Platz ${s.rank}</b> der Weltrangliste${s.vorher && s.vorher !== s.rank ? ` <span class="${s.rank < s.vorher ? 'plus' : 'minus'}">(${s.rank < s.vorher ? '▲' : '▼'} ${Math.abs(s.vorher - s.rank)})</span>` : ''} und hast <b class="gold">${money(career.money)}</b>.`);
   if (s.handtuch) lines.push(`<span class="dim">🧺 Neu in deiner Sammlung: das Handtuch von ${esc(s.handtuch.n)}.</span>`);
   for (const t of s.neueTeile || []) lines.push(`<b class="gold">🎁 Sonderstück verdient: ${esc(t.name)}!</b> Du bekommst es für ${esc(t.wofuer)}. Es liegt unter „Ausrüstung“ in deiner Sammlung.`);
+  for (const K of s.kapitel || []) lines.push(`<b class="gold">📖 Kapitel geschafft: „${esc(K.name)}“!</b> Belohnung: ${lohnText(K.lohn)}.`);
   for (const g of s.neueSponsoren) lines.push(`<b class="gold">Neuer Sponsor: ${esc(g.name)}!</b> ${esc(g.text)} (${money(g.geld)} pro Turnier)`);
   if (s.seasonOver) lines.push(`<b>Ein neues Tennisjahr beginnt: ${career.season}!</b> Im ATP Race starten alle wieder bei 0 Punkten. In der Weltrangliste behältst du deine Punkte – aber jede Woche fallen die Punkte weg, die genau ein Jahr alt sind. Du hast wieder ${CA.WILDCARDS_PRO_SAISON} Wildcards.`);
   if (s.netto > 0) sound.kasse();
@@ -2011,7 +2064,7 @@ const COUNTRIES = ['GER', 'AUT', 'SUI', 'ITA', 'ESP', 'FRA', 'GBR', 'USA', 'AUS'
 const draft = { name: '', country: 'GER', hand: 1, skin: SKINS[0], hair: HAIRS[1], shirt: SHIRTS[1], shorts: 0xffffff, head: 'cap', model: 'e', pattern: 0, trim: 0x1a2a4a };
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 let careerTab = 'start';
-const REITER_EINFACH = ['start', 'shop', 'skills', 'rangliste'], REITER_KEY = 'powershot.karrierereiter.v1';
+const REITER_EINFACH = ['start', 'geschichte', 'shop', 'skills', 'rangliste'], REITER_KEY = 'powershot.karrierereiter.v1';
 function karriereEinfach() { try { return localStorage.getItem(REITER_KEY) === 'einfach'; } catch (e) { return false; } }
 actions.careerAnsicht = () => { try { localStorage.setItem(REITER_KEY, karriereEinfach() ? 'alle' : 'einfach'); } catch (e) { /* ohne Speicher bleibt es bei allen Reitern */ } renderCareer(); };
 let ranglisteTab = 'welt';
@@ -2019,7 +2072,7 @@ let ranglisteTab = 'welt';
 actions.career = (v) => {
   if (!career) return renderCreate();
   if (career.tournament) { ctxT = { T: career.tournament, def: D.tournamentById(career.tournament.defId), career: true }; return renderTournament(); }
-  if (['start', 'kalender', 'rangliste', 'skills', 'shop', 'team', 'service', 'pokale'].includes(v)) careerTab = v;
+  if (['start', 'geschichte', 'kalender', 'rangliste', 'skills', 'shop', 'team', 'service', 'pokale'].includes(v)) careerTab = v;
   enterMenu();
   renderCareer();
 };
@@ -2242,8 +2295,9 @@ function frischeBalken(f) {
 }
 
 function renderCareer() {
+  if (career.story && career.story.karten.length) return storyKarte();      // ein Kapitel beginnt oder ist geschafft: zuerst die Karte zeigen
   const c = career, me = CA.mePlayer(c), rk = CA.myRank(c), stufe = CA.vertragsStufe(c), W = KA.WOCHEN[c.week];
-  const tabs = [['start', 'Übersicht'], ['kalender', 'Saison-Planer'], ['shop', 'Ausrüstung'], ['team', 'Team & Sponsoren'], ['service', 'Profi-Service' + (c.koerper || c.verletzung ? ' 🩹' : '')], ['skills', 'Fähigkeiten' + (c.skillPoints ? ' ●' : '')], ['pokale', 'Pokalschrank' + (c.pokale.length ? ' ' + c.pokale.length : '')], ['rangliste', 'Weltrangliste']];
+  const tabs = [['start', 'Übersicht'], ['geschichte', 'Geschichte'], ['kalender', 'Saison-Planer'], ['shop', 'Ausrüstung'], ['team', 'Team & Sponsoren'], ['service', 'Profi-Service' + (c.koerper || c.verletzung ? ' 🩹' : '')], ['skills', 'Fähigkeiten' + (c.skillPoints ? ' ●' : '')], ['pokale', 'Pokalschrank' + (c.pokale.length ? ' ' + c.pokale.length : '')], ['rangliste', 'Weltrangliste']];
   let body = '';
   const raceIch = CA.race(c).find((p) => p.me);
   if (careerTab === 'start') {
@@ -2270,7 +2324,10 @@ function renderCareer() {
     const schrittHtml = schritt ? `<div class="panel schritt"><b>👉 Dein nächster Schritt: ${schritt[0]}</b><br><span class="dim">${schritt[1]}</span>
       ${schritt[2] ? ` <button class="primary" data-a="career" data-v="${schritt[2]}">${schritt[3]}</button>` : ''}
       ${anfang ? '<br><small class="dim">Die Reiter „Saison-Planer“, „Team & Sponsoren“ und „Profi-Service“ werden erst später wichtig. Du kannst sie am Anfang einfach liegen lassen.</small>' : ''}</div>` : '';
-    body = `${schrittHtml}
+    const KAP = GS.KAPITEL[c.story.kap];
+    const kapHtml = KAP ? `<div class="panel"><div class="bar" style="margin:0"><h3 style="margin:0">${KAP.bild} Kapitel ${c.story.kap + 1}: ${esc(KAP.name)}</h3><button class="ghost" data-a="career" data-v="geschichte">Deine Geschichte ›</button></div>${zieleHtml(c)}
+      <small class="dim">Alle drei geschafft? Dann gibt es: ${lohnText(KAP.lohn)}</small></div>` : '';
+    body = `${schrittHtml}${kapHtml}
       <div class="panel"><div class="kpi">
         <div><b>${rk}.</b><span>Weltrangliste · ${CA.meinePunkte(c).punkte.toLocaleString('de-DE')} Punkte</span></div>
         <div><b>${raceIch.points ? raceIch.rank + '.' : '–'}</b><span>ATP Race ${c.season} · ${raceIch.points.toLocaleString('de-DE')} Punkte</span></div>
@@ -2476,9 +2533,24 @@ function renderCareer() {
   }
   // Einfache Ansicht (freiwillig): zeigt nur die vier wichtigsten Reiter. Es fällt nichts weg – „Alle Reiter“ holt alles zurück.
   const einfach = karriereEinfach();
+  if (careerTab === 'geschichte') {
+    const S = c.story, R = GS.rivale(c), rr = CA.ranking(c).find((p) => p.id === R.id), KAP = GS.KAPITEL[S.kap];
+    body = `<div class="cols breit"><div class="panel"><h3 style="margin-top:0">📖 Deine Geschichte</h3>
+        ${KAP ? `<p class="dim">Kapitel ${S.kap + 1} von ${GS.KAPITEL.length}</p><h2 style="margin:4px 0">${KAP.bild} ${esc(KAP.name)}</h2><p>${esc(KAP.text)}</p>${zieleHtml(c)}<p class="dim">Belohnung: ${lohnText(KAP.lohn)}</p>` : '<p class="gold"><b>👑 Du hast alle Kapitel geschafft. Vom Vereinsplatz bis ganz nach oben!</b></p>'}
+        <div class="kapitelliste">${GS.KAPITEL.map((K, i) => `<div class="${i < S.kap ? 'ok' : i === S.kap ? 'jetzt' : 'dim'}">${i < S.kap ? '✅' : i === S.kap ? '👉' : '🔒'} ${i + 1}. ${i <= S.kap ? esc(K.name) : '???'}</div>`).join('')}</div></div>
+      <div><div class="panel"><h3 style="margin-top:0">😤 Dein Rivale</h3><h2 style="margin:4px 0">${flag(R.country)} ${esc(R.name)}</h2>
+          <p>Platz ${rr ? rr.rank : '–'} · Stärke ${D.overall(R.stats)} <span class="dim">(du: Platz ${rk} · Stärke ${D.overall(c.skills)} ohne Ausrüstung)</span></p>
+          <p><b>Duelle: ${S.duelle[0]}:${S.duelle[1]}</b> ${S.duelle[0] > S.duelle[1] ? '– du liegst vorn!' : S.duelle[0] < S.duelle[1] ? '– er liegt vorn.' : S.duelle[0] ? '– unentschieden.' : '– ihr habt noch nie gegeneinander gespielt.'}</p>
+          ${spruch('😤', R.name, GS.rivaleSpruch(c))}
+          <p class="dim klein">Er ist erfunden, kommt mit dir zusammen nach oben und fährt oft zu denselben kleinen Turnieren.</p></div>
+        <div class="panel"><h3 style="margin-top:0">📰 Aus der Zeitung</h3>${S.zeitung.length ? S.zeitung.map((z) => `<div class="meldung ${z.art}"><small class="dim">${z.jahr} · Woche ${z.woche + 1}</small><br><b>${esc(z.kopf)}</b><br>${esc(z.text)}</div>`).join('') : '<p class="dim">Noch schreibt keiner über dich. Das ändert sich nach deinem ersten guten Turnier.</p>'}</div>
+        <div class="panel kpi"><div><b>${S.aufgaben}</b><span>Match-Aufgaben geschafft</span></div><div><b>${S.abgewehrt}</b><span>Break-, Satz- und Matchbälle abgewehrt</span></div></div></div></div>`;
+  }
+  const versteckt = (c.koerper || c.verletzung) && careerTab !== 'service' ? '🩹' : '';       // Beschwerden darf man auch in der einfachen Ansicht nicht übersehen
   const zeig = einfach ? tabs.filter(([k]) => REITER_EINFACH.includes(k) || k === careerTab) : tabs;
   show(`<div class="bar">${back()}<h2>${flag(c.country)} ${esc(c.name)}</h2><button class="ghost" data-a="careerDelete">Karriere löschen</button></div>
-    <div class="tabs">${zeig.map(([k, n]) => `<button class="${careerTab === k ? 'sel' : ''}" data-a="career" data-v="${k}">${n}</button>`).join('')}<button class="ghost reiterwahl" data-a="careerAnsicht" title="${einfach ? 'Zeigt alle Reiter der Karriere' : 'Zeigt nur Übersicht, Ausrüstung, Fähigkeiten und Weltrangliste'}">${einfach ? `＋ Alle Reiter (${tabs.length - zeig.length} mehr)` : '－ Einfache Ansicht'}</button></div>${body}`);
+    <div class="reiterzeile"><button class="ghost reiterwahl" data-a="careerAnsicht" title="${einfach ? 'Zeigt alle Reiter der Karriere' : 'Zeigt nur die wichtigsten Reiter'}">${einfach ? `＋ Alle Reiter (${tabs.length - zeig.length} mehr)${versteckt ? ' ' + versteckt : ''}` : '－ Einfache Ansicht'}</button></div>
+    <div class="tabs">${zeig.map(([k, n]) => `<button class="${careerTab === k ? 'sel' : ''}" data-a="career" data-v="${k}">${n}</button>`).join('')}</div>${body}`);
   const probeBild = document.getElementById('anprobe');
   if (probeBild) game.figurZeigen(probeBild, CA.anprobeLook(c, anprobeId), c.hand);
 }
@@ -2964,7 +3036,7 @@ function startMatch(o) {
   // Jedes andere Match rechnet mit den Standardwerten – auch wenn im Labor gerade etwas verstellt ist.
   const lab = o.labor || null;
   if (lab) RG.setze(lab.werte); else RG.standard();
-  rekStart(o);
+  rekStart(o, mode === 'match' && !lernen && settings.spannung === 'an');
   match = new Match({
     rekorder: rek,
     players: [o.me, o.opp], human: 0, surface: o.def.surface, difficulty: lab ? lab.basis : o.difficulty || settings.difficulty,
@@ -2975,6 +3047,8 @@ function startMatch(o) {
     lernen, changeover: lernen ? false : undefined,
     spielzuege: mitZuegen ? { an: true, stufen: SZ.gelernte(zugSpeicher) } : null,
   }, game.makeFx(names), controls);
+  // Spannung: zählt mit und meldet besondere Momente (spannung.js). Sind die Meldungen aus, wird nur die Match-Aufgabe gezählt.
+  if (mode === 'match' && !lernen) session.spannung = new Spannung(match.score, o.aufgabe);
   game.attach(match, hud);
   paused = false;
   hudEl.hidden = false;
@@ -3083,9 +3157,23 @@ const hud = {
     const row = (i) => `<tr><td class="nm"><span class="dot ${sc.server === i ? 'on' : ''}"></span> ${esc(n[i])}</td>
       ${sc.sets.map((s) => `<td class="set">${s[i]}</td>`).join('')}
       ${sc.winner === null ? `<td class="gm">${sc.games[i]}</td><td class="pt">${pts[i]}</td>` : ''}</tr>`;
-    $('#scoreboard').innerHTML = `<div class="ttl">${esc(session.o.title || '')}${sc.tiebreak ? ' · Tiebreak' : ''}</div><table>${row(0)}${row(1)}</table>`;
+    $('#scoreboard').innerHTML = `<div class="ttl">${esc(session.o.title || '')}${sc.tiebreak ? ' · Tiebreak' : ''}</div><table>${row(0)}${row(1)}</table>${this.streifen()}`;
   },
-  point(head, sub) {
+  // Unter dem Spielstand: Wer hat die letzten Punkte gemacht? Dazu die Match-Aufgabe mit Zähler
+  streifen() {
+    const S = session.spannung, A = S && S.stand();
+    if (!S || (settings.spannung !== 'an' && !A)) return '';
+    const leer = STREIFEN - S.letzte.length;
+    return `${settings.spannung === 'an' ? `<div class="streifen" title="Wer hat die letzten Punkte gemacht? Gelb = du">${'<i></i>'.repeat(leer)}${S.letzte.map((w) => `<i class="${w === 0 ? 'ich' : 'er'}"></i>`).join('')}</div>` : ''}
+      ${A ? `<div class="ziel${A.geschafft ? ' ok' : ''}">${A.geschafft ? '✅' : '🎯'} ${esc(A.kurz)}${A.ziel > 1 && !A.geschafft ? ` · ${A.stand}/${A.ziel}` : ''}</div>` : ''}`;
+  },
+  point(head, sub, info) {
+    if (session.spannung && info && !session.wiedergabe) {
+      const vorher = session.spannung.geschafft, m = session.spannung.punkt(info), neu = session.spannung.geschafft && !vorher;
+      if (m && (neu || settings.spannung === 'an')) hud.message(m.text, m.art);
+      if (neu) sound.richtig();
+      hud.update();
+    }
     $('#msgHead').textContent = head; $('#msgSub').textContent = sub;
     $('#msg').classList.add('on');
     msgTimer = 1.9;
@@ -3266,17 +3354,19 @@ function endMatch() {
 
 // Ein Satz zum Ergebnis: Warum hast du gewonnen oder verloren? (Wunsch aus dem Review vom 28.11.2026)
 // st = die Zahlen beider Spieler aus dem Match ([du, Gegner]), gegner = sein Name
-function warumText(st, won, gegner) {
+function warumText(st, won, gegner, hilfen = 0) {
   const ich = st[0], er = st[1];
   const meine = ich.winners + ich.aces, seine = er.winners + er.aces;          // selbst gemachte Punkte
   const meineFehler = ich.errors + ich.doubleFaults, seineFehler = er.errors + er.doubleFaults;
   const quote = ich.firstTotal ? Math.round(100 * ich.firstIn / ich.firstTotal) : null;
   let satz;
   if (won) {
-    if (meine >= seineFehler) satz = `Du hast die Punkte selbst gemacht: ${meine} Gewinnschläge und Asse.`;
+    if (hilfen * 2 > ich.points + er.points) satz = `Gewonnen – aber ${hilfen}-mal hat das Spiel für dich geschlagen. Schlag öfter selbst, dann ist es dein Sieg.`;
+    else if (meine >= seineFehler) satz = `Du hast die Punkte selbst gemacht: ${meine} Gewinnschläge und Asse.`;
     else if (meine * 2 < seineFehler) satz = `Du hast gewonnen, weil ${gegner} viele Fehler gemacht hat (${seineFehler}). Selbst gemacht hast du ${meine} Punkt${meine === 1 ? '' : 'e'} – ziel öfter in die Ecken, dann entscheidest du die Ballwechsel selbst.`;
     else satz = `Du hast sicher gespielt: ${gegner} machte ${seineFehler} Fehler, du nur ${meineFehler}. Dazu ${meine} eigene Gewinnschläge und Asse.`;
-  } else if (meineFehler > seine) satz = `Die meisten Punkte hast du durch eigene Fehler abgegeben (${meineFehler}). Schlag etwas weniger hart und ziel ein Stück weiter ins Feld.`;
+  } else if (hilfen * 2 > ich.points + er.points) satz = `Meistens hat das Spiel für dich geschlagen (${hilfen}-mal). Schlag selbst, sobald der Ball auf dich zukommt – dann hast du viel mehr Druck.`;
+  else if (meineFehler > seine) satz = `Die meisten Punkte hast du durch eigene Fehler abgegeben (${meineFehler}). Schlag etwas weniger hart und ziel ein Stück weiter ins Feld.`;
   else if (seine > 0) satz = `${gegner} hat dich ausgespielt: ${seine} Gewinnschläge und Asse. Spiel den Ball lang und in die Ecken, dann kommt er nicht so leicht zum Angriff.`;
   else satz = 'Es war knapp – ein paar Punkte haben gefehlt.';
   if (quote !== null && quote < 50 && ich.firstTotal >= 4) satz += ` Dein erster Aufschlag kam nur zu ${quote} % ins Feld.`;
@@ -3307,23 +3397,36 @@ function showResult(r) {
   }
   const sc = r.score, won = sc.winner === 0, n = session.names, st = sc.stats;
   const line = (label, f) => `<tr><td class="num">${f(st[0])}</td><td class="center dim">${label}</td><td>${f(st[1])}</td></tr>`;
-  const res = { won, score: sc.sets.map((s) => `${s[0]}:${s[1]}`).join(' '), setDiff: Math.abs(sc.setsWon[0] - sc.setsWon[1]), stats: st };
+  const res = { won, score: sc.sets.map((s) => `${s[0]}:${s[1]}`).join(' '), setDiff: Math.abs(sc.setsWon[0] - sc.setsWon[1]), stats: st, spannung: session.spannung || null };
+  const S = session.spannung, A = S && S.stand();
+  const schoen = settings.spannung === 'an' && punktAufnahme ? besterPunkt(punktAufnahme) : -1;        // der Punkt des Matches
+  if (schoen >= 0) punktNr = schoen;
   pendingEnd = () => o.onEnd(res);
-  show(`<div class="panel modal"><h2 class="${won ? 'gold' : ''}">${won ? '🏆 Sieg!' : 'Niederlage'}</h2>
+  ergebnisHtml = `<div class="panel modal"><h2 class="${won ? 'gold' : ''}">${won ? '🏆 Sieg!' : 'Niederlage'}</h2>
     <div class="score">${res.score}</div>
     <table><tr><th class="num">${esc(n[0])}</th><th></th><th>${esc(n[1])}</th></tr>
       ${line('Punkte', (s) => s.points)}${line('Asse', (s) => s.aces)}${line('Doppelfehler', (s) => s.doubleFaults)}
       ${line('Winner', (s) => s.winners)}${line('Fehler', (s) => s.errors)}
       ${line('1. Aufschlag im Feld', (s) => (s.firstTotal ? Math.round(100 * s.firstIn / s.firstTotal) + ' %' : '–'))}
       ${session.mitZuegen ? `<tr><td class="num">${session.zuege[0]}</td><td class="center dim">Spielzüge</td><td>${session.zuege[1]}</td></tr>` : ''}</table>
-    <p class="center warum">💡 ${esc(warumText(st, won, n[1]))}</p>
+    <p class="center warum">💡 ${esc(warumText(st, won, n[1], hilfen))}</p>
+    ${A ? `<p class="center ${A.geschafft ? 'plus' : 'dim'}">🎯 Match-Aufgabe „${esc(A.kurz)}“: ${A.geschafft ? '<b>geschafft!</b>' : `nicht geschafft (${A.stand} von ${A.ziel})`}</p>` : ''}
     ${o.labor ? `<p class="center dim">🔧 Gespielt mit eigenen Reglern aus dem Physik-Labor${o.labor.name ? ' (Stufe „' + esc(o.labor.name) + '“)' : ''}: ${LB.anzahl(o.labor)} verstellt.</p>` : ''}
     ${hilfen ? `<p class="center dim">🤝 ${hilfen}-mal hat das Spiel für dich geschlagen (Hilfs-Schlag der Stufe „Leicht“). Je öfter du selbst schlägst, desto mehr Punkte machst du.</p>` : ''}
     <div class="center" style="margin-top:14px"><button class="primary" data-a="resultNext">Weiter</button>
-      ${o.revanche ? ` <button data-a="revanche">${won ? '🔁 Noch einmal gegen ' : '🔁 Revanche gegen '}${esc(n[1])}</button>` : ''}</div></div>`);
+      ${schoen >= 0 ? ` <button data-a="punktZeigen">▶ Punkt des Matches</button>` : ''}
+      ${o.revanche ? ` <button data-a="revanche">${won ? '🔁 Noch einmal gegen ' : '🔁 Revanche gegen '}${esc(n[1])}</button>` : ''}</div></div>`;
+  show(ergebnisHtml);
   revancheO = o.revanche ? o : null;
 }
 let pendingEnd = null;
+// Punkt des Matches: der schönste Ballwechsel (besterPunkt in spannung.js) noch einmal im Stadion, danach zurück zum Ergebnis
+let ergebnisHtml = '', punktNr = 0;
+actions.punktZeigen = () => {
+  const o = session && session.o;
+  if (!o || !punktAufnahme) return;
+  wgStart(punktAufnahme, { def: o.def, me: o.me, opp: o.opp, titel: '▶ Punkt des Matches', nur: punktNr, zurueck: () => { session = { ...session, o, wiedergabe: false }; show(ergebnisHtml); } });
+};
 // Freies Spiel: gleich noch einmal gegen denselben Gegner im selben Stadion
 let revancheO = null;
 actions.revanche = () => { const o = revancheO; revancheO = null; pendingEnd = null; if (!o) return actions.home(); enterMenu(); startMatch(o); };
@@ -3387,9 +3490,11 @@ function loop(now) {
 // ---------------------------------------------------------------
 let rek = null;             // die Aufnahme, die gerade läuft (null = Rekorder aus)
 let rekLetzte = null;       // die zuletzt fertig gewordene Aufnahme (für Tests und für die Liste)
-function rekStart(o) {
-  rek = null; controls.onRek = null;
-  if (settings.rekorder !== 'an') return;
+let punktAufnahme = null;   // die Aufnahme des letzten Matches für den „Punkt des Matches“ (nur im Arbeitsspeicher)
+// nebenbei = true: Auch bei ausgeschaltetem Rekorder mitschreiben, aber nichts aufheben (für den Punkt des Matches)
+function rekStart(o, nebenbei = false) {
+  rek = null; controls.onRek = null; punktAufnahme = null;
+  if (settings.rekorder !== 'an' && !nebenbei) return;
   rek = new Rekorder({
     titel: o.title || '', ort: o.def.id, steuerung: settings.control, kamera: settings.kamera,
     tempo: settings.tempo, tempoMal: tempoMal(), laenge: o.length || settings.length, blick: settings.blick,
@@ -3411,6 +3516,8 @@ function rekEnde() {
   if (match && match.hilfsZahl) r.kopf.hilfsSchlaege = match.hilfsZahl;
   const a = r.daten();
   if (!a.punkte.length) return;          // gleich wieder abgebrochen: nichts zum Aufheben
+  if (a.kopf.modus === 'match') punktAufnahme = a;
+  if (settings.rekorder !== 'an') return;       // nur für den Punkt des Matches mitgeschrieben
   rekLetzte = a;
   RS.speichern(a);
 }
@@ -3460,11 +3567,14 @@ actions.rekWeg = async (id, el) => {
 };
 actions.rekAllesWeg = async (v, el) => {
   if (rekWegArm !== 'alle') { rekWegArm = 'alle'; el.textContent = 'Wirklich alle löschen? Nochmal tippen'; setTimeout(() => { rekWegArm = ''; }, 4000); return; }
-  rekWegArm = ''; await RS.allesLoeschen(); actions.rekorder('Alle Aufnahmen gelöscht.');
+  // Nur das löschen, was in der Liste steht – die Aufnahmen der anderen Profile bleiben da
+  rekWegArm = ''; const n = rekListe.length;
+  for (const a of rekListe.slice()) await RS.loeschen(a.id);
+  actions.rekorder(`${n} ${n === 1 ? 'Aufnahme' : 'Aufnahmen'} gelöscht.`);
 };
-// Alle Aufnahmen in eine Datei: auf iPad und iPhone über „Teilen“ (dort gibt es kein einfaches Herunterladen), sonst als Download
+// Die Aufnahmen aus der Liste in eine Datei: auf iPad und iPhone über „Teilen“ (dort gibt es kein einfaches Herunterladen), sonst als Download
 actions.rekSichern = async () => {
-  const text = await RS.paket(), name = `powershot-aufnahmen-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`;
+  const text = await RS.paket(rekListe), name = `powershot-aufnahmen-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`;
   try {
     const datei = new File([text], name, { type: 'application/json' });
     if (touchDevice && navigator.canShare && navigator.canShare({ files: [datei] })) { await navigator.share({ files: [datei], title: 'Powershot-Aufnahmen' }); return; }
@@ -3482,10 +3592,14 @@ let wgMal = 1, wgKey = '';
 actions.rekAbspielen = (id) => {
   const a = rekListe.find((x) => x.id === id);
   if (!a) return;
+  wgStart(a, {});
+};
+// opt: def, me, opp (sonst aus der Aufnahme), titel, nur = nur diesen einen Punkt zeigen, zurueck() = was danach kommt
+function wgStart(a, opt) {
   const K = a.kopf, sp = K.spieler || [];
-  const def = D.tournamentById(K.ort) || D.TOURNAMENTS[0];
+  const def = opt.def || D.tournamentById(K.ort) || D.TOURNAMENTS[0];
   const figur = (s, i) => ({ name: s.name || (i ? 'Gegner' : 'Du'), short: s.kurz || s.name || (i ? 'Gegner' : 'Du'), hand: s.hand || 1, look: s.look || {}, stats: s.stats || {} });
-  const me = figur(sp[0] || {}, 0), opp = figur(sp[1] || {}, 1);
+  const me = opt.me || figur(sp[0] || {}, 0), opp = opt.opp || figur(sp[1] || {}, 1);
   hide();
   menuVenue = def.id;
   game.loadVenue(def);
@@ -3494,9 +3608,10 @@ actions.rekAbspielen = (id) => {
   game.showAvatars(true);
   controls.enabled = false;
   const names = [me.short, opp.short];
-  session = { o: { title: '▶ Aufnahme vom ' + datumKurz(K.wann), def, me, opp, onEnd: () => actions.rekorder() }, names, over: false, mode: 'wiedergabe', wiedergabe: true, zugScore: 0, zuege: [0, 0] };
+  session = { zurueck: opt.zurueck || null, nur: opt.nur ?? null, o: { title: opt.titel || '▶ Aufnahme vom ' + datumKurz(K.wann), def, me, opp, onEnd: () => actions.rekorder() }, names, over: false, mode: 'wiedergabe', wiedergabe: true, zugScore: 0, zuege: [0, 0] };
   RG.setze(K.labor ? K.labor.werte : null);      // mit denselben Reglern abspielen, mit denen aufgenommen wurde (sonst fliegt der Ball anders)
   match = new Wiedergabe(a, game.makeFx(names), [me, opp]);
+  if (opt.nur != null) { match.nur = opt.nur; match.springe(opt.nur); }
   game.attach(match, hud);
   paused = false;
   hudEl.hidden = false;
@@ -3509,9 +3624,10 @@ actions.rekAbspielen = (id) => {
 };
 function wiedergabeEnde() {
   if (!session || !session.wiedergabe) return;
+  const zurueck = session.zurueck;
   endMatch();
   enterMenu();
-  actions.rekorder();
+  if (zurueck) zurueck(); else actions.rekorder();
 }
 // Der Kasten unten bei der Wiedergabe: was gerade passiert ist, dazu Knöpfe für Punkt zurück/vor und das Tempo
 function wgFrame() {
@@ -3519,10 +3635,12 @@ function wgFrame() {
   const key = [m.i, m.zeilen.length, wgMal, paused].join('|');
   if (key === wgKey) return;
   wgKey = key;
-  const zeilen = m.zeilen.slice(-4).map((z, i, l) => `<div class="${i === l.length - 1 ? 'neu' : ''}">${esc(z)}</div>`).join('');
+  // Beim „Punkt des Matches“ will man zuschauen: Die technischen Zeilen über die Eingaben bleiben weg
+  const alle = session.nur == null ? m.zeilen : m.zeilen.filter((z) => !/^Eingabe/.test(z)).map((z) => z.replace(/ ?\(Eingabe [^)]*\)/, ''));
+  const zeilen = alle.slice(-4).map((z, i, l) => `<div class="${i === l.length - 1 ? 'neu' : ''}">${esc(z)}</div>`).join('');
   const tempo = [0.25, 0.5, 1, 2].map((t) => `<button class="${Math.abs(wgMal - t) < 0.13 ? 'an' : ''}" data-a="wgTempo" data-v="${t}">${t === 0.25 ? '¼' : t === 0.5 ? '½' : t}×</button>`).join('');
-  wgBox.innerHTML = `<div class="wgText"><b>Punkt ${P ? P.nr : m.anzahl} von ${m.anzahl}</b>${zeilen}</div>
-    <div class="wgKnopf"><button data-a="wgPunkt" data-v="-1">⏮</button><button data-a="wgPunkt" data-v="0">↺</button><button data-a="wgPunkt" data-v="1">⏭</button>${tempo}<button data-a="wgAus">✕</button></div>`;
+  wgBox.innerHTML = `<div class="wgText"><b>${session.nur != null ? 'Punkt des Matches' : `Punkt ${P ? P.nr : m.anzahl} von ${m.anzahl}`}</b>${zeilen}</div>
+    <div class="wgKnopf">${session.nur != null ? '<button data-a="wgPunkt" data-v="0">↺ Noch einmal</button>' : '<button data-a="wgPunkt" data-v="-1">⏮</button><button data-a="wgPunkt" data-v="0">↺</button><button data-a="wgPunkt" data-v="1">⏭</button>'}${tempo}<button data-a="wgAus">✕</button></div>`;
 }
 actions.wgPunkt = (v) => { if (match && match.wiedergabe) { match.springe(match.i + (+v)); hud.update(); } };
 actions.wgTempo = (v) => { wgMal = +v; };

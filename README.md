@@ -29,7 +29,7 @@ bekommt man es als Vollbild-App.
 | **Freies Spiel** | Einen der Top 200 der Weltrangliste wählen (Stand 16. November 2026), Gegner und Stadion aussuchen. |
 | **Turnier** | Ein einzelnes Turnier mit einem Profi durchspielen. |
 | **Saison** | Einen echten Profi aussuchen und mit ihm das Jahr spielen. Für jedes Ergebnis gibt es Punkte im ATP Race (echte ATP-Punkte je Runde). Die besten 8 fahren zu den ATP Finals. Mit Zeitleiste, Race-Tabelle und Turnierbaum. |
-| **Karriere** | Eigenen Spieler erstellen und ungefähr auf Platz 2000 mit 4.000 $ starten. 52 Wochen nach dem echten ATP-Kalender: kleine ITF-Turniere, Challenger, ATP 250/500, Masters, Grand Slams. Weltrangliste nach ATP-Regeln, Geld, Reisen, Ausrüstung, Team, Turniertage auf dem Gelände. |
+| **Karriere** | Eigenen Spieler erstellen und ungefähr auf Platz 2000 mit 4.000 $ starten. 52 Wochen nach dem echten ATP-Kalender: kleine ITF-Turniere, Challenger, ATP 250/500, Masters, Grand Slams. Weltrangliste nach ATP-Regeln, Geld, Reisen, Ausrüstung, Team, Turniertage auf dem Gelände. Dazu eine Geschichte in sieben Kapiteln mit Trainerin Clara und einem Rivalen, der mit dir aufsteigt. |
 | **Erste Schritte** | Vier kurze Lektionen für den Anfang: Ball treffen, Zielen, Aufschlag, erstes Match. Wird beim ersten Start angeboten. |
 | **Training** | Ballmaschine (Zielfelder treffen) und Aufschlagtraining. In der Karriere bringt Training Erfahrung. |
 
@@ -37,8 +37,12 @@ Dazu im Hauptmenü: **Schlagarten** (Schlagbuch), **Tennis-Wissen** (Lernen und 
 **Mini-Spiele und Quiz**, **Was ist was?** (jeder Menüpunkt in einem Satz) und **Wer spielt?** – Profile für mehrere Leute an
 einem Gerät, jeder mit eigenen Spielständen und eigener Steuerung, dazu Spielstand als Datei sichern und laden.
 
-Außerdem (Stand 5. Dezember 2026):
+Außerdem (Stand 28. Dezember 2026):
 
+- **Spannung im Match:** Meldungen bei Serien und Aufholjagden, ein Streifen mit den letzten acht Punkten, in der Karriere eine
+  Match-Aufgabe zum Aussuchen, danach der „Punkt des Matches“ als Wiederholung (Einstellungen → Match → „Spannung im Match“).
+- **Vereinsanlage:** ITF-Turniere und die Liga spielt man vor einem Vereinsheim mit Terrasse, gebaut mit Blender
+  (`tools/blender/vereinsanlage.py`).
 - **Einlaufszene vor dem Match:** Die Spieler kommen herein, schlagen sich ein, dann zeigt das Spiel zwei Steckbriefe. Die lange Szene
   kommt nur, wenn das Stadion neu ist; sonst nur die Steckbriefe (Einstellungen → Match → „Einlaufen vor dem Match“).
 - **Physik-Labor** (ganz unten im Hauptmenü): Schieberegler für Ball, Beine, Gegner und Hilfen, gleich ausprobieren, als eigene

@@ -63,7 +63,7 @@ export class Wiedergabe {
   // Zu einem Punkt springen (0 = der erste). Der Spielstand wird dafür von vorn nachgezählt.
   springe(nr) {
     const N = this.anzahl;
-    nr = clamp(nr, 0, N);
+    nr = this.nur != null ? this.nur : clamp(nr, 0, N);
     const K = this.aufnahme.kopf;
     this.score = new MatchScore({ sets: K.saetze, games: K.spiele, firstServer: K.ersterAufschlag || 0 });
     for (let j = 0; j < nr; j++) this.zaehle(this.aufnahme.punkte[j]);
@@ -90,7 +90,8 @@ export class Wiedergabe {
   // Der nächste Punkt beginnt: Spieler aufstellen, Uhr auf kurz vor dem ersten Ereignis stellen
   punktAuf() {
     this.i++;
-    const P = this.punkt;
+    // nur = nur diesen einen Punkt zeigen („Punkt des Matches“). Danach ist Schluss.
+    const P = this.nur != null && this.i > this.nur ? null : this.punkt;
     if (!P) {
       this.state = 'over';
       this.text = 'Ende der Aufnahme';

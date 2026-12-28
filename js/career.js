@@ -16,6 +16,7 @@ import {
   FAN_PROZENT, FAN_MAX, WIMBLEDON_LEIHE,
 } from './ausruestung.js';
 import { ausbauBonus, saitenPlus, grenze, technikWerte, koerperWoche, ausheilen, beschwerdenAbzug, kaufen, lernen } from './ausbau.js';
+import * as GS from './geschichte.js';
 import { WOCHEN, WOCHEN_PRO_JAHR, ZAEHLT_HOECHSTENS, PFLICHT_MASTERS, wocheVon, zweiWochen } from './kalender.js';
 
 const KEY = 'powershot.karriere.v1';
@@ -76,6 +77,7 @@ function reparieren(c) {
   c.plan = c.plan && c.plan.jahr === c.season ? c.plan : { jahr: c.season, wochen: {} };   // dein Turnierplan für dieses Jahr (siehe planer.js)
   c.handtuecher = c.handtuecher || []; // Sammlung: von jedem Turnier, bei dem du gespielt hast, ein Handtuch
   c.v = 3;
+  GS.einrichten(c);                    // die Geschichte: Clara, dein Rivale, die Kapitel (siehe geschichte.js)
   return c;
 }
 export function saveCareer(c) {
@@ -322,7 +324,7 @@ export function besteSchuhe(c, surface, stufe) {
 // Fans (⭐): schicke Sachen und Titel machen dich beliebt. Mehr Fans = mehr Geld von den Sponsoren.
 export function fans(c) {
   const stufe = vertragsStufe(c);
-  let n = c.titles * TITEL_FANS + (c.redeFans || 0) + (c.tagFans || 0);      // tagFans: Autogramme und Presse (siehe turniertag.js)
+  let n = c.titles * TITEL_FANS + (c.redeFans || 0) + (c.tagFans || 0) + ((c.story && c.story.fans) || 0);      // tagFans: Autogramme und Presse (siehe turniertag.js)
   for (const cat of ['Outfit', 'Kopf', 'Schweißband', 'Tasche']) n += (traegt(c, cat, stufe) || {}).sterne || 0;
   return Math.min(FAN_MAX, n);
 }
@@ -565,7 +567,11 @@ function wochenFelder(c, meinDef) {
   const alle = [...platz.keys()];                                           // bester zuerst
   const frei = new Set(alle);
   const felder = [];
-  const plaetze = (def) => def.draw - (meinDef && def.id === meinDef.id ? 1 : 0);
+  // Dein Rivale: Er spielt immer ungefähr so stark wie du, und oft fährt er zu demselben kleinen Turnier.
+  const rivale = NACHWUCHS.find((p) => GS.istRivale(c, p.id));
+  const mitRivale = !!rivale && !!meinDef && meinDef.klein && meinDef.cat !== 'LIGA' && Math.random() < GS.RIVALE_DABEI;
+  if (mitRivale) { frei.delete(rivale); const i = alle.indexOf(rivale); if (i >= 0) alle.splice(i, 1); }     // damit er nicht noch woanders spielt
+  const plaetze = (def) => def.draw - (mitRivale && def.id === meinDef.id ? 1 : 0) - (meinDef && def.id === meinDef.id ? 1 : 0);
   const neu = (def) => { const f = { def, liste: [] }; felder.push(f); return f; };
   const nimm = (f, p) => { f.liste.push(p); frei.delete(p); };
 
@@ -613,8 +619,9 @@ function wochenFelder(c, meinDef) {
       f.liste = zufall(pool, 1);
     }
     // Setzliste: nach Weltranglistenplatz
-    if (meinDef && def.id === meinDef.id) f.liste.push(ich);
+    if (meinDef && def.id === meinDef.id) { f.liste.push(ich); if (mitRivale) f.liste.push(rivale); }
     f.liste.sort((a, b) => (a.me ? meinPlatz : platz.get(a)) - (b.me ? meinPlatz : platz.get(b)));
+    if (rivale) f.liste = f.liste.map((p) => (p === rivale ? GS.rivale(c) : p));      // mit seiner Stärke von heute
   }
   return felder;
 }
@@ -709,6 +716,7 @@ export function startTournament(c, defId, mitWildcard = false) {
   c.tiefFrische = 100;
   const meins = weltWoche(c, def).find((f) => f.def.id === def.id);
   c.tournament = createTournament(def, mitForm(meins.liste), 'me');
+  if (def.klein && def.cat !== 'LIGA') GS.auslosung(c, c.tournament);
   saveCareer(c);
   return c.tournament;
 }
@@ -739,6 +747,16 @@ export function matchGespielt(c, gewonnen, runde = 1) {
     }
   }
   return addXp(c, gewonnen ? 40 + 15 * Math.min(runde, 5) : 15);
+}
+// Die Geschichte nach dem Match: Duell mit dem Rivalen, Match-Aufgabe, was Clara sagt (geschichte.js).
+// Gibt zurück, wie viele Level du durch die Aufgabe aufgestiegen bist.
+export function geschichteNachMatch(c, info) {
+  const vorher = GS.ziele(c).map((z) => z.fertig);
+  const { xp } = GS.nachMatch(c, info);
+  if (c.story.nach) c.story.nach.ziele = GS.ziele(c).filter((z, i) => z.fertig && !vorher[i]).map((z) => z.text);
+  const ups = xp ? addXp(c, xp) : 0;
+  saveCareer(c);
+  return ups;
 }
 const RUHETAG = 0.6;                   // geschätzt
 export const VORBEREITUNG_XP = 120;    // so viel Erfahrung bringt eine Woche Saisonvorbereitung (geschätzt)
@@ -801,6 +819,9 @@ function wocheFertig(c, summary, erholung, wochen = 1) {
   summary.vorher = vorher;
   summary.neueSponsoren = neueGeldgeber(c, rk);
   summary.neueTeile = sonderPruefen(c, rk);
+  // Ist ein Kapitel deiner Geschichte geschafft? Geld und Fans bucht geschichte.js, die Erfahrung kommt hier dazu.
+  summary.kapitel = c.story ? GS.pruefen(c) : [];
+  for (const K of summary.kapitel) addXp(c, K.lohn.xp || 0);
   // Frisch verletzt? Dann ausrechnen, wie viele Punkte in der Zwangspause aus der Rangliste fallen.
   if (summary.verletzung) summary.punkteInGefahr = zuVerteidigen(c, summary.verletzung.wochen).filter((e) => e.zaehlt).reduce((x, e) => x + e.p, 0);
   const r = summary.rechnung;
@@ -833,6 +854,11 @@ export function finishTournament(c) {
     const n = def.klein ? `${def.catName || def.cat} ${def.city}` : def.name;
     const h = c.handtuecher.find((x) => x.n === n);
     if (h) h.mal++; else { handtuch = { n, cat: def.cat, jahr: c.season, mal: 1 }; c.handtuecher.push(handtuch); }
+  }
+  // Die Geschichte: Zeitung schreiben, und wie weit kam dein Rivale?
+  if (c.story) {
+    const R = c.story.rivale, seins = T.players[R] ? payout(T, R).label : null;
+    GS.nachTurnier(c, { name: def.klein ? `${def.catName || def.cat} ${def.city}` : def.name, cat: def.cat, label: mine.label }, seins);
   }
   const lang = !def.klein && zweiWochen(def.id) && (ZWEITE_WOCHE[def.cat] || []).includes(mine.label);
   return wocheFertig(c, {

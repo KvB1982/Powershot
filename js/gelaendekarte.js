@@ -215,7 +215,11 @@ export class GelaendeKarte {
       k.fillStyle = '#000'; k.fillText('🔒', kx(o.tx) + 12, kz(o.tz) - 11);
     }
     if (s.ziel) marke(s.ziel.x, s.ziel.z, '#ffd23a', 10, 'Dein Ziel');
-    marke(s.x, s.z, '#1e66ff', 9, 'Du');
+    // Du: blauer Punkt, daneben „Du“ in einem blauen Schild – so verdeckt es nicht den Namen des Ortes darüber
+    marke(s.x, s.z, '#1e66ff', 9, '');
+    k.fillStyle = '#1e66ff'; k.beginPath(); k.roundRect(kx(s.x) - 15, kz(s.z) + 12, 30, 18, 9); k.fill();
+    k.fillStyle = '#fff'; k.font = 'bold 13px system-ui, sans-serif'; k.textAlign = 'center'; k.textBaseline = 'middle'; k.fillText('Du', kx(s.x), kz(s.z) + 21.5);
+    k.textBaseline = 'alphabetic';
     // Wo bin ich? Der nächste Ort mit Namen
     let nah = null, weit = 1e9;
     for (const o of this.plan.orte) { const d = Math.hypot(o.tx - s.x, o.tz - s.z); if (o.name && d < weit) { weit = d; nah = o; } }

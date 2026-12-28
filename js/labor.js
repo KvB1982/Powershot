@@ -86,8 +86,15 @@ export function stufenEinlesen(stand, text, DIFF) {
     if (!e || !DIFF[e.basis]) continue;
     const name = String(e.name || '').replace(/[<>]/g, '').trim().slice(0, 24) || 'Meine Stufe';
     const eintrag = { id: 'e' + Date.now().toString(36) + n, name, basis: e.basis, werte: geaendert(e.werte, DIFF[e.basis]) };
-    const alt = stand.stufen.findIndex((x) => x.name.toLowerCase() === name.toLowerCase());
-    if (alt >= 0) { eintrag.id = stand.stufen[alt].id; stand.stufen[alt] = eintrag; n++; continue; }
+    const alt = stand.stufen.find((x) => x.name.toLowerCase() === name.toLowerCase());
+    if (alt) {
+      // Eine Stufe mit diesem Namen gibt es schon. Ist es genau dieselbe, muss nichts passieren –
+      // sonst bleiben beide: Die neue bekommt eine Nummer („Papa 2“), nichts wird überschrieben.
+      if (alt.basis === eintrag.basis && JSON.stringify(alt.werte) === JSON.stringify(eintrag.werte)) { n++; continue; }
+      let nr = 2;
+      while (stand.stufen.some((x) => x.name.toLowerCase() === `${name.slice(0, 21)} ${nr}`.toLowerCase())) nr++;
+      eintrag.name = `${name.slice(0, 21)} ${nr}`;
+    }
     if (stand.stufen.length >= STUFEN_MAX) continue;
     stand.stufen.push(eintrag); n++;
   }

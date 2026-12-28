@@ -136,7 +136,12 @@ ok(!LB.stufeVon(s, e1.id), 'Stufe löschen');
 const s4 = LB.laden(DIFFICULTY, { d: {}, getItem(k) { return this.d[k] ?? null; }, setItem(k, v) { this.d[k] = v; } });
 const datei = JSON.stringify({ powershotLabor: 1, stufen: [{ name: 'Oma <schnell>', basis: 'leicht', werte: { tempo: 1.2, aiStat: 9, quatsch: 1 } }, { name: 'kaputt', basis: 'gibtsnicht', werte: {} }, null] });
 ok(LB.stufenEinlesen(s4, datei, DIFFICULTY) === 1 && s4.stufen.length === 1 && s4.stufen[0].name === 'Oma schnell' && s4.stufen[0].werte.tempo === 1.2 && s4.stufen[0].werte.aiStat === 1.05 && !('quatsch' in s4.stufen[0].werte), 'Stufen aus einer Datei laden: gute kommen an, kaputte bleiben draußen');
-ok(LB.stufenEinlesen(s4, datei, DIFFICULTY) === 1 && s4.stufen.length === 1, 'dieselbe Datei noch einmal: Stufe wird ersetzt, nicht verdoppelt');
+ok(LB.stufenEinlesen(s4, datei, DIFFICULTY) === 1 && s4.stufen.length === 1, 'dieselbe Datei noch einmal: Stufe wird nicht verdoppelt');
+{ // Gleicher Name, andere Werte: Es wird nichts überschrieben, die neue Stufe bekommt eine Nummer
+  const anders = JSON.stringify({ powershotLabor: 1, stufen: [{ name: 'Oma schnell', basis: 'mittel', werte: { tempo: 0.8 } }] }), s5 = JSON.parse(JSON.stringify(s4));
+  LB.stufenEinlesen(s5, anders, DIFFICULTY); LB.stufenEinlesen(s5, anders, DIFFICULTY);
+  ok(s5.stufen[0].werte.tempo === 1.2 && s5.stufen[1].name === 'Oma schnell 2', 'gleicher Name, andere Werte: beide Stufen bleiben');
+}
 ok(LB.stufenEinlesen(s4, 'kein json', DIFFICULTY) === -1 && LB.stufenEinlesen(s4, '{"a":1}', DIFFICULTY) === -1, 'fremde Datei wird abgelehnt');
 // Schwung-Hilfe je Stufe: auf Leicht und Mittel ganz, auf Schwer und Profi nur zum Teil
 ok(DIFFICULTY.leicht.uhrHilfe === 1 && DIFFICULTY.mittel.uhrHilfe === 1 && DIFFICULTY.schwer.uhrHilfe < 1 && DIFFICULTY.profi.uhrHilfe < DIFFICULTY.schwer.uhrHilfe, 'Schwung-Hilfe: Leicht und Mittel ganz, Schwer und Profi weniger');

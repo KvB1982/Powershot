@@ -505,10 +505,10 @@ export class Stadium {
     board.position.set(0, topY + 5.2, -(RUN_Z + topOff + 0.4));
     G.add(board);
     if (verein) {
-      // Auf der Vereinsanlage: eine kleine Tafel auf zwei Pfosten, links hinter der Bande
-      board.scale.setScalar(0.23); board.position.set(-7.6, 1.76, -(RUN_Z + 0.35));
-      box(2.7, 1.42, 0.1, 0x1f3a2a, -7.6, 1.76, -(RUN_Z + 0.42));
-      for (const dx of [-1.1, 1.1]) box(0.09, 1.1, 0.09, 0x1f3a2a, -7.6 + dx, 0.55, -(RUN_Z + 0.42));
+      // Auf der Vereinsanlage: eine kleine Tafel auf zwei Pfosten, rechts hinter der Bande
+      board.scale.setScalar(0.23); board.position.set(6.2, 1.76, -(RUN_Z + 0.35));
+      box(2.7, 1.42, 0.1, 0x1f3a2a, 6.2, 1.76, -(RUN_Z + 0.42));
+      for (const dx of [-1.1, 1.1]) box(0.09, 1.1, 0.09, 0x1f3a2a, 6.2 + dx, 0.55, -(RUN_Z + 0.42));
     } else box(11.6, 6.1, 0.4, 0x111318, 0, topY + 5.2, -(RUN_Z + topOff + 0.7));
     this.setBoard([def.name, def.city], '');
 

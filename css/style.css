@@ -730,4 +730,23 @@ body.foto #anlage .oben, body.foto #anlage .panel, body.foto #anlage .kam, body.
 
 /* Saison-Planer: Monate zum Auf- und Zuklappen, Karriere: Knopf für die einfache Ansicht */
 table.planer tr.monat { cursor: pointer; }
-.tabs button.reiterwahl { margin-left: auto; font-size: 13px; opacity: .85; }
+.reiterzeile { display: flex; justify-content: flex-end; margin: -6px 0 8px; }
+button.reiterwahl { font-size: 13px; opacity: .85; min-height: 44px; }
+/* Geschichte der Karriere und Spannung im Match (js/geschichte.js, js/spannung.js) */
+.spruch { display: flex; gap: 12px; align-items: flex-start; margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, .06); text-align: left; }
+.spruch .bild { font-size: 28px; line-height: 1; }
+.panel.duell { border-color: #ff7a4a; }
+button.auftrag { flex: 1 1 220px; white-space: normal; text-align: left; }
+button.auftrag small { display: block; opacity: .8; font-weight: 400; }
+.kapitel .kapbild { font-size: 64px; line-height: 1.1; text-align: center; }
+.kapitelliste { display: grid; gap: 4px; margin-top: 12px; }
+.kapitelliste .jetzt { font-weight: 700; color: var(--accent); }
+.meldung { padding: 8px 0 8px 10px; border-left: 3px solid var(--line); margin: 8px 0; }
+.meldung.gut { border-color: #7ad86a; }
+.meldung.schlecht { border-color: #ff8a5a; }
+.streifen { display: flex; gap: 4px; padding: 4px 9px 2px; }
+.streifen i { width: 14px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .14); }
+.streifen i.ich { background: var(--accent); }
+.streifen i.er { background: #ff8a5a; }
+#scoreboard .ziel { font-size: 12px; padding: 2px 9px 3px; color: var(--dim); }
+#scoreboard .ziel.ok { color: #9be88a; }

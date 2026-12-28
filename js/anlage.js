@@ -323,6 +323,8 @@ export class Anlage {
     if (this.bau) { this.wegraeumen(this.bau.gruppe); this.drinnen = null; }
     plan.namen = [];
     const namen = { ...Object.fromEntries(ORTE.concat([ZAUN]).map((o) => [o.id, { name: o.name, text: o.text }])), ...(plan.g.orteNamen || {}) };
+    // Wohnst du gleich auf der Anlage (Urlaubshotel), fährt natürlich kein Fahrdienst zum Hotel
+    if (plan.g.imHotel && namen.hotel) namen.hotel = { name: 'Dein Hotelzimmer', text: 'Du wohnst gleich hier auf der Anlage. ' + (namen.hotel.text || '') };
     const bau = this.bau = baueGelaende(plan, this.gitter, { schatten: g.quality !== 'niedrig', wenig: g.quality === 'niedrig', namen });
     this.gruppe.add(bau.gruppe);
     this.klick = bau.klick;

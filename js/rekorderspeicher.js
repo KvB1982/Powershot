@@ -63,7 +63,7 @@ export async function allesLoeschen() {
   await frage('readwrite', (s) => s.clear());
 }
 
-// Alle Aufnahmen als Text für eine Datei (so liest sie tools/rekorder.mjs)
-export async function paket() {
-  return JSON.stringify({ powershotAufnahmen: 1, gesichert: new Date().toISOString(), aufnahmen: await alle() });
+// Aufnahmen als Text für eine Datei (so liest sie tools/rekorder.mjs). liste = welche (ohne Angabe: alle)
+export async function paket(liste = null) {
+  return JSON.stringify({ powershotAufnahmen: 1, gesichert: new Date().toISOString(), aufnahmen: liste || await alle() });
 }
