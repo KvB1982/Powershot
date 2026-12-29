@@ -108,7 +108,7 @@ export function umgebungBauen(a) {
   const frei = (x, z, halb = 0) => z + halb < meerAb - 4 && !belegt.some((s) => Math.abs(x - s.x) < s.b / 2 + halb && Math.abs(z - s.z) < s.t / 2 + halb);
 
   // ---- 1. Das Berg-Tuch ----
-  const bodenF = new THREE.Color(g.umland);
+  const bodenF = new THREE.Color(g.umland), wiese = (() => { const h = bodenF.getHSL({}, THREE.SRGBColorSpace); return !!plan.gruen && h.h > 0.17 && h.h < 0.47 && h.s > 0.15; })();      // wiese: draußen ist schon überall Gras (gelaendebau.js), dann keine Rechtecke darauflegen
   const farbeAn = (art, h, hoch, x, z) => {
     // Unten sieht der Berg aus wie das Umland, weiter oben je nach Art: Wald, Fels, Schnee
     const t = Math.max(0, Math.min(1, h / Math.max(1, hoch))), fleck = L.rausch(x / 40, z / 40) * 0.12 - 0.06;
@@ -195,7 +195,7 @@ export function umgebungBauen(a) {
       if (art === 'wald') {
         for (let i = 0, n = (u1 - u0) * (v1 - v0) / 190 * dicht; i < n; i++) { const [x, z] = ort(u0 + zf() * (u1 - u0), v0 + zf() * (v1 - v0)); if (frei(x, z, 2)) baum(x, z, winter ? 'zypresse' : baumArt); }
       } else if (art === 'park') {
-        for (let i = 0; i < 9; i++) { const [x, z] = ort(u0 + zf() * (u1 - u0), v0 + zf() * (v1 - v0)), gr = 40 + zf() * 60; flaeche(x, z, quer ? gr * 0.7 : gr * 1.5, quer ? gr * 1.5 : gr * 0.7, winter ? 0xf4f6fa : 0x6aa858, zf() * 0.06 - 0.03, 0.015); }
+        if (!wiese) for (let i = 0; i < 9; i++) { const [x, z] = ort(u0 + zf() * (u1 - u0), v0 + zf() * (v1 - v0)), gr = 40 + zf() * 60; flaeche(x, z, quer ? gr * 0.7 : gr * 1.5, quer ? gr * 1.5 : gr * 0.7, winter ? 0xf4f6fa : 0x6aa858, zf() * 0.06 - 0.03, 0.015); }
         for (let i = 0, n = (u1 - u0) * (v1 - v0) / 520 * dicht; i < n; i++) { const [x, z] = ort(u0 + zf() * (u1 - u0), v0 + zf() * (v1 - v0)); if (frei(x, z, 2)) baum(x, z); }
       } else if (art === 'felder') {
         // Flickenteppich aus Äckern und Wiesen, dazwischen Baumreihen und ab und zu ein Hof
@@ -216,7 +216,7 @@ export function umgebungBauen(a) {
       } else if (art === 'vorort') {
         // Wohnstraßen parallel zum Zaun, an beiden Seiten kleine Häuser mit Garten
         const [gx, gz] = ort((u0 + u1) / 2, (v0 + v1) / 2);
-        flaeche(gx, gz, quer ? v1 - v0 : u1 - u0, quer ? u1 - u0 : v1 - v0, winter ? 0xf0f2f6 : wueste ? 0xd8c8a4 : 0x6a9e56, 0, 0.012);
+        if (!wiese) flaeche(gx, gz, quer ? v1 - v0 : u1 - u0, quer ? u1 - u0 : v1 - v0, winter ? 0xf0f2f6 : wueste ? 0xd8c8a4 : 0x6a9e56, 0, 0.012);
         for (let v = v0 + 26; v < v1 - 10; v += 44) {
           const [sx, sz] = ort((u0 + u1) / 2, v);
           flaeche(sx, sz, quer ? 6 : u1 - u0, quer ? u1 - u0 : 6, 0x6e6e72, 0, 0.03);

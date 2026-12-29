@@ -65,7 +65,7 @@ const SET_KEY = 'powershot.einstellungen.v1';
 const touchDevice = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
 const settings = Object.assign({
   control: touchDevice ? 'touch' : 'klassik', assist: 'voll', difficulty: 'mittel', length: 'kurz',
-  sound: true, volume: 0.8, umgebung: 1, voice: true, quality: 'hoch', schaerfe: 'auto', gelaende: 'reit', figures: 'echt',
+  sound: true, volume: 0.8, umgebung: 1, voice: true, quality: 'hoch', schaerfe: 'auto', gelaende: 'reit', anlagen: 'neu', figures: 'echt',
   kamera: 'aus', kameraRaum: 'mittel', kameraTauschen: false,
   spielzuege: 'aus',       // taktische Spielzüge im Match: 'aus' oder 'an'
   blick: 'tv',             // Blick auf den Platz im Match: 'tv' (wie im Fernsehen) oder 'nah' (dicht hinter dir)
@@ -119,6 +119,7 @@ game.wennShow = (side, id) => {
 };
 game.setQuality(settings.quality);
 game.setScharfAuto(settings.schaerfe !== 'fest');
+game.anlage.neuAn = settings.anlagen !== 'frueher';      // Turniergelände aus dem Blender-Bausatz oder wie früher
 game.anlage.artSetzen(settings.gelaende);      // Steuerung auf dem Turniergelände: 'reit' = wie im Reitturnier, 'frei' = mit freier Kamera
 game.blick = settings.blick;
 game.schweifAn = settings.schweif === 'an';
@@ -627,6 +628,9 @@ ${optionRow('Kleine Turniere', 'verein', { an: 'Eigene Anlagen', aus: 'Alte Trib
 ${optionRow('Schweif am Ball', 'schweif', { aus: 'Aus', an: 'An' })}
       `)}
     ${setGruppe('gelaende', '🏟️ Turniergelände', S.gelaende === 'reit' ? 'Wie im Reitturnier' : 'Mit freier Kamera', `
+      ${optionRow('Aussehen der Turniergelände', 'anlagen', { neu: 'Neu gebaut', frueher: 'Wie früher' })}
+      <p class="dim" style="margin:6px 0 0;font-size:13px">„Neu gebaut“: Stadien, Häuser, Wege, Beete und Bäume aus unserem Blender-Bausatz.
+        Gilt, sobald du das nächste Mal auf ein Gelände gehst.</p>
       ${optionRow('Steuerung auf dem Turniergelände', 'gelaende', { reit: 'Wie im Reitturnier', frei: 'Mit freier Kamera' })}
       <p class="dim" style="margin:6px 0 0;font-size:13px">„Wie im Reitturnier“: Ein Finger läuft immer, zwei Finger drehen, neigen und zoomen die Kamera, die Kamera bleibt bei deiner Figur.
         „Mit freier Kamera“: Zusätzlich schiebst du die Ansicht mit drei Fingern frei über das Gelände.</p>
@@ -657,6 +661,7 @@ actions.set = (v, el) => {
   sound.setEnabled(settings.sound);
   game.setQuality(settings.quality);
   game.setScharfAuto(settings.schaerfe !== 'fest');
+  game.anlage.neuAn = settings.anlagen !== 'frueher';
   game.anlage.artSetzen(settings.gelaende);
   if (game.anlage.an) anlageZeigen();
   game.blick = settings.blick;

@@ -22,6 +22,10 @@ Wir nennen die Quelle trotzdem – das ist fair, und so findet man die Vorlage w
 
 Zusammen etwa 1,1 MB. Auf keinem dieser Modelle ist ein Logo oder eine Marke.
 
+## Selbst gebaut: der Bausatz
+
+`bausatz.glb` (1,1 MB, 82 Teile, 26.000 Dreiecke) ist mit Blender selbst gebaut, ohne fremde Vorlage: `tools/blender/gelaendebausatz.py`. Daraus setzt das Spiel Stadien, Häuser, Bäume, Zäune und Bänke zusammen.
+
 ## Neue freie Modelle dazunehmen
 
 1. Nur Sachen mit Lizenz **CC0** oder **CC-BY** nehmen (bei CC-BY muss der Name des Erstellers im Spiel stehen). Nichts mit „NC“ (nicht kommerziell) oder „Editorial“.

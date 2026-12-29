@@ -34,7 +34,7 @@ bekommt man es als Vollbild-App.
 | **Erste Schritte** | Vier kurze Lektionen für den Anfang: Ball treffen, Zielen, Aufschlag, erstes Match. Wird beim ersten Start angeboten. |
 | **Training** | Ballmaschine (Zielfelder treffen) und Aufschlagtraining. In der Karriere bringt Training Erfahrung. |
 
-Dazu im Hauptmenü: **Schlagarten** (Schlagbuch), **Tennis-Wissen** (Lernen und Quiz), **Turniergelände** (herumlaufen),
+Dazu im Hauptmenü: **Schlagarten** (Schlagbuch), **Tennis-Wissen** (Lernen und Quiz), **Turniergelände** (herumlaufen; seit Ende Dezember 2026 mit Teilen aus Blender neu gebaut),
 **Mini-Spiele und Quiz**, **Was ist was?** (jeder Menüpunkt in einem Satz) und **Wer spielt?** – Profile für mehrere Leute an
 einem Gerät, jeder mit eigenen Spielständen und eigener Steuerung, dazu Spielstand als Datei sichern und laden.
 

@@ -13,6 +13,8 @@ import { requisit } from './requisiten.js';
 import { PLATZ_L, PLATZ_B } from './gelaende.js';
 import { frei } from './wege.js';
 import { modell, hausModell } from './gelaendemodelle.js';
+import { Haufen } from './gelaendebausatz.js';
+import { stadionForm, hausForm, tuermeForm, gruenBoden, tafelBild, feldBild, wasserBild } from './gelaendeteile.js';
 import { moebelBauen } from './moebel.js';
 import { umgebungBauen } from './umgebung.js';
 import { hotelBauen, wegweiserBauen, absperrungBauen, pensionSchmuck } from './hotelbau.js';
@@ -187,15 +189,18 @@ function dielenBild() {
 }
 
 const BODEN_METER = { gras: 6, pflaster: 4, asphalt: 9, kopfstein: 3 };   // so breit ist ein Bodenbild in Metern, bevor es sich wiederholt
-const NAH_BAEUME = 26;         // so viele Bäume (die nächsten an den Türen) sind echte Modelle, die übrigen flache Bilder
+// Welches selbst gebaute Möbelstück (moebel.js) steht an der Stelle eines fertigen Modells?
+const STATT = { innen_kraft: 'hantelbank', innen_laufband: 'rad', innen_liege: 'liege', innen_spinde: 'schrank', innen_buffet: 'theke', innen_tisch: 'tisch4', innen_bespann: 'werktisch', innen_podium: 'schreibtisch', innen_stuehle: 'stuhlreihe', innen_empfang: 'theke', innen_sofa: 'sofa2', innen_vitrine: 'regal' };
+const NAH_BAEUME = 26, NAH_BAUSATZ = 46;         // so viele Bäume (die nächsten an den Türen) sind echte Modelle, die übrigen flache Bilder
 // Bild eines Baums für die Ferne: [Breite, Höhe] der Bildtafel, wenn der Baum 1 hoch ist
 const FLACH = { laub: [0.98, 1.47], palme: [0.7, 1.05], pinie: [0.98, 1.47], zypresse: [0.667, 1], fichte: [0.667, 1] };
 const BAUM_HOCH = { laub: 6.6, palme: 7.2, pinie: 8, zypresse: 7, fichte: 8 };
 const WAND_DREH = { s: 0, o: HALB, n: Math.PI, w: -HALB };
 
 // Baut das ganze Gelände. plan = planVon(id) aus gelaende.js · gitter = wo man laufen kann (für die Besucher) ·
+// alt = true: so wie früher, mit den fertigen Modellen und ohne den Bausatz aus Blender ·
 // namen = { court: 'Centre Court', … } Namen und Texte der Orte, falls der Plan keinen eigenen Namen hat
-export function baueGelaende(plan, gitter, { schatten = true, namen = {}, wenig = false } = {}) {
+export function baueGelaende(plan, gitter, { schatten = true, namen = {}, wenig = false, alt = false } = {}) {
   const g = plan.g, G = new THREE.Group(), klick = [];
   const bilder = { fenster: fensterBild(), publikum: publikumBild(), koern: koernBild(), dielen: dielenBild(), fassade: fassadeBild(), platz: {} };
   // ---- Fertige Modelle ----
@@ -227,6 +232,10 @@ export function baueGelaende(plan, gitter, { schatten = true, namen = {}, wenig 
     G.add(im);
     return im;
   };
+  // ---- Der Bausatz aus Blender (gelaendebausatz.js). BS ist leer, solange er nicht geladen ist – dann bleiben die einfachen Formen ----
+  const BS = alt ? null : M('bausatz'), kopien = new Haufen(), GR = !wenig && !alt ? plan.gruen : null;
+  // Zu welchem Stil gehört ein Gelände ohne Angabe?
+  const stil = g.stil || 'modern';
   const raumVon = new Map((plan.raeume || []).map((r) => [r.teil, r]));
   const raeume = [];                               // begehbare Häuser: { r, aussen: [Formen], innen: Gruppe }
   const mat = (farbe, o = {}) => new THREE.MeshStandardMaterial({ color: farbe, roughness: o.rau ?? 0.88, metalness: o.metall ?? 0, side: o.beide ? THREE.DoubleSide : THREE.FrontSide,
@@ -252,6 +261,7 @@ export function baueGelaende(plan, gitter, { schatten = true, namen = {}, wenig 
     bild.repeat.set(Math.max(1, b / meter), Math.max(1, t / meter));
     return bild;
   };
+  const wasser = (b, t) => { const w = wasserBild(), m = Math.max(b, t) > 1000 ? 16 : 9; w.repeat.set(b / m, t / m); return w; };      // Wellenlinien, 9 Meter breit
   // Eine flache Fläche auf dem Boden. e = Ebene (höhere liegen über niedrigeren)
   const flach = (x, z, b, t, farbe, e = 1, rund = false, o = {}) => {
     if (!o.bild && !o.durch && Math.max(b, t) < 900) o = { ...o, bild: o.glatt ? Object.assign(bilder.koern.clone(), { needsUpdate: true }) : bodenBild(farbe, b, t) };
@@ -277,8 +287,19 @@ export function baueGelaende(plan, gitter, { schatten = true, namen = {}, wenig 
   const r = g.rand, mx = (r.x0 + r.x1) / 2, mz = (r.z0 + r.z1) / 2;
   const umBild = bodenBild(g.umland, 2400, 2400, true);
   const boden = neu(new THREE.PlaneGeometry(2400, 2400).rotateX(-HALB), mat(g.umland, { bild: umBild }), mx, 0, mz);
+  if (GR) {
+    // Draußen derselbe Rasen (oder Sand) wie drinnen: ohne Kacheln, mit hellen und dunklen Stellen
+    if (boden.material.map) boden.material.map.dispose();
+    boden.material.dispose();
+    const u = gruenBoden({ nx: 1, nz: 1, x0: -1200, z0: -1200, zelle: 2400, wert: [6], schatten: [6], art: GR.art }, { farbe: g.umland, rasen: g.umland, gras: M('boden_gras'), pflaster: null, ersatz: bilder.koern });
+    boden.material = u.material; u.geometry.dispose();
+  }
   Object.assign(boden.material, { polygonOffset: true, polygonOffsetFactor: 12, polygonOffsetUnits: 200 });
-  flach(mx, mz, r.x1 - r.x0 + 6, r.z1 - r.z0 + 6, g.boden, 0.8);
+  if (GR) {
+    // Wege und Rasen in einem Stück. Ist das Umland nicht grün (Parkplatz, Stadt), bekommt der Rasen eine eigene Farbe.
+    const uh = new THREE.Color(g.umland).getHSL({}, THREE.SRGBColorSpace), gruen = uh.h > 0.17 && uh.h < 0.47 && uh.s > 0.15;
+    G.add(gruenBoden(GR, { farbe: g.boden, rasen: GR.art !== 'rasen' || gruen ? g.umland : 0x5a9648, gras: M('boden_gras'), pflaster: M('boden_' + (g.zuFuss ? 'kopfstein' : 'pflaster')), ersatz: bilder.koern }));
+  } else flach(mx, mz, r.x1 - r.x0 + 6, r.z1 - r.z0 + 6, g.boden, 0.8);
 
   const plaetze = {};        // Farbe → Liste aller Plätze dieser Farbe
   const netze = [], baeume = { laub: [], palme: [], pinie: [], zypresse: [] }, statuen = [], schirme = {}, zelte = [];
@@ -300,14 +321,32 @@ export function baueGelaende(plan, gitter, { schatten = true, namen = {}, wenig 
     neu(new THREE.BoxGeometry(quer ? 0.14 : breit, hoch, quer ? breit : 0.14), mat(0x1a1a22), o.wx, hoch / 2, o.wz);
   };
 
+  // Ein Zaun mit Sichtschutz rund um eine Gruppe von Tennisplätzen. Vor jeder Tür bleibt eine Lücke.
+  const zaunUm = (el, tueren, farbe) => {
+    const hb = el.b / 2 + 0.42, ht = el.t / 2 + 0.42, f = new THREE.Color(farbe).lerp(new THREE.Color(0x1f5a40), 0.55).getHex();
+    for (const [l, dx, dz, d] of [[hb * 2, 0, ht, 0], [ht * 2, hb, 0, HALB], [hb * 2, 0, -ht, Math.PI], [ht * 2, -hb, 0, -HALB]]) {
+      const n = Math.max(1, Math.round(l / 2.4));
+      for (let i = 0; i < n; i++) {
+        const q = (i - (n - 1) / 2) * l / n, x = el.x + dx + Math.cos(d) * q, z = el.z + dz - Math.sin(d) * q;
+        if (tueren.some((o) => Math.hypot(o.wx - x, o.wz - z) < 1.7)) continue;
+        kopien.setze('zaunfeld', x, 0, z, d, l / n / 2.4, g.klein && g.stufe === 0 ? 0.9 : 1, 1, f);
+      }
+    }
+  };
+  // Grüne Wiesen aus dem Lageplan gehören zum Rasen und werden nicht noch einmal als Rechteck gemalt (el.imRasen)
   plan.teile.forEach((el, nr) => {
     const tueren = tuerenVon(nr), vorher = G.children.length;
     let haupt = null, hoehe = el.h || 0;
 
     if (el.a === 'stadion') {
       // ---- Stadion: außen die Wand, innen schräge Ränge mit Zuschauern, unten der Platz, oben vielleicht ein Dach ----
-      const sm = M(el.modell);
-      if (sm) {
+      const sm = BS ? null : alt || wenig ? M(el.modell) : null;
+      if (BS) {
+        // Aus dem Bausatz: Fassade, Stufen mit Zuschauern, Dach, Anzeigetafel, Eingänge (gelaendeteile.js)
+        const st = stadionForm(el, g, tueren, schatten);
+        for (const m of st.formen) G.add(m);
+        haupt = st.haupt; hoehe = st.hoehe;
+      } else if (sm) {
         // Für dieses Stadion gibt es ein eigenes Modell (z. B. Centre Court von Wimbledon mit Efeu)
         haupt = einpassen(sm, el.x, el.z, el.b, el.t, el.h * 1.12);
       } else {
@@ -383,14 +422,17 @@ export function baueGelaende(plan, gitter, { schatten = true, namen = {}, wenig 
       }
       if (el.spitzen) for (const sx of [-1, 1]) for (const sz of [-1, 1]) neu(new THREE.CylinderGeometry(0.5, 1.1, h * 1.75, 8), mat(0xf4f4f4), el.x + sx * hb * 0.86, h * 0.875, el.z + sz * ht * 0.86, true);
       }
-      for (const o of tueren) tuerBauen(o, 2.4, 2.8);
+      if (!BS) for (const o of tueren) tuerBauen(o, 2.4, 2.8);
     } else if (el.a === 'haus') {
       // ---- Haus: Kasten mit Fenstern, Dach und Tür ----
       const glas = el.dach === 'glas';
       // Das Ziel im Städtchen (Pension oder Zuhause) bauen wir selbst: Ein fertiges Haus würde auf 24 m Breite gezogen komisch aussehen.
-      const hm = el.ort === 'ziel' ? null : M(hausModell(el, g.stil));
+      const hm = BS || !(alt || wenig) || el.ort === 'ziel' ? null : M(hausModell(el, g.stil));
       if (el.ort === 'ziel') G.add(pensionSchmuck(el, { mat, schatten }));
-      if (hm) {
+      if (BS) {
+        const hf = hausForm(el, stil, tueren, schatten);
+        haupt = hf.teil; hoehe = hf.hoehe; G.add(haupt);
+      } else if (hm) {
         // Ein fertiges Haus im Stil des Landes, in die Maße des Lageplans eingepasst. Die Vorderseite zeigt zur ersten Tür.
         hoehe = el.h * (el.dach === 'sattel' ? 1.3 : 1.08);
         haupt = einpassen(hm, el.x, el.z, el.b, el.t, hoehe, (tueren[0] || {}).seite || el.tuer || 's');
@@ -413,7 +455,7 @@ export function baueGelaende(plan, gitter, { schatten = true, namen = {}, wenig 
         hoehe = el.h * 1.55;
       } else neu(new THREE.BoxGeometry(el.b + 0.6, 0.28, el.t + 0.6), mat(df), el.x, el.h + 0.14, el.z, true);
       }
-      for (const o of tueren) if (!o.info) tuerBauen(o);
+      if (!BS) for (const o of tueren) if (!o.info) tuerBauen(o);
       // Laternen neben den Türen
       for (const o of tueren) if (!o.info) { const quer = o.seite === 'o' || o.seite === 'w'; laternen.push([o.wx + (quer ? (o.seite === 'o' ? 0.5 : -0.5) : -2.3), 0, o.wz + (quer ? -2.3 : (o.seite === 's' ? 0.5 : -0.5)), WAND_DREH[o.seite]]);
         // … und auf der anderen Seite der Tür ein Blumenkübel, im Städtchen und bei kleinen Vereinen steht bei der Laterne noch eine Mülltonne
@@ -426,29 +468,48 @@ export function baueGelaende(plan, gitter, { schatten = true, namen = {}, wenig 
       // ---- Mehrere Tennisplätze nebeneinander (gezeichnet werden sie weiter unten alle auf einmal) ----
       const feld = el.feld || g.feld, key = feld[0] + '_' + feld[1];
       (plaetze[key] = plaetze[key] || { feld, liste: [] });
-      haupt = flach(el.x, el.z, el.b + 1.4, el.t + 1.4, dunkler(feld[1], 0.72), 3, false, { glatt: true });
+      haupt = flach(el.x, el.z, el.b + 1.4, el.t + 1.4, dunkler(feld[1], BS ? 0.98 : 0.72), 3, false, { glatt: true });
+      if (BS) zaunUm(el, tueren, feld[1]);
       for (let i = 0; i < el.nx; i++) for (let k = 0; k < el.nz; k++) {
         const x = el.x + (i - (el.nx - 1) / 2) * el.lx, z = el.z + (k - (el.nz - 1) / 2) * el.lz;
         plaetze[key].liste.push([x, 0.2, z, el.quer ? HALB : 0]);
-        netze.push([x, 0.47, z, el.quer ? HALB : 0]);
+        if (!BS) netze.push([x, 0.47, z, el.quer ? HALB : 0]);
         // Kleinigkeiten an jedem Platz: Schiedsrichterstuhl am Netz und zwei Bänke für die Spieler
         const qx = el.quer ? 0 : 1, qz = el.quer ? 1 : 0, seite = PLATZ_B * 0.36;
+        if (BS) {
+          kopien.setze('netz', x, 0.2, z, el.quer ? HALB : 0, 1);
+          kopien.setze('stuhl', x + qx * 3.12, 0.2, z + (el.quer ? -3.12 : 0), el.quer ? 0 : -HALB, 0.95);
+          for (const s of [-1, 1]) kopien.setze('spielerbank', x + (el.quer ? s * 1.7 : 3.15), 0.2, z + (el.quer ? -3.15 : s * 1.7), el.quer ? 0 : -HALB, 0.95);
+          continue;
+        }
         stuehle.push([x + qx * seite, 0.2, z + qz * seite]);
         for (const s of [-1, 1]) baenke.push([x + qx * seite + qz * s * 1.8, 0.2, z + qz * seite + qx * s * 1.8, el.quer ? HALB : 0]);
       }
       // Flutlicht-Masten an den vier Ecken der Platzgruppe
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) masten.push([el.x + sx * (el.b / 2 + 0.3), 0, el.z + sz * (el.t / 2 + 0.3)]);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) masten.push([el.x + sx * (el.b / 2 + 0.3), 0, el.z + sz * (el.t / 2 + 0.3), Math.atan2(-sx * el.b, -sz * el.t)]);
       if (el.ort === 'training') {
         const maschine = requisit('ballmaschine');
         if (maschine) { maschine.position.set(el.x - (el.nx - 1) / 2 * el.lx, 0.2, el.z - (el.nz - 1) / 2 * el.lz + (el.quer ? 0 : 4)); if (el.quer) maschine.position.x += 4; G.add(maschine); }
       }
       hoehe = 1.2;
     } else if (el.a === 'flaeche') {
-      flach(el.x, el.z, el.b, el.t, el.farbe, el.e || 1, el.rund, el.wasser ? { rau: 0.2, metall: 0.15, glatt: true } : {});
+      if (BS && el.wasser && el.modell) { /* ein Brunnen mit eigenem Becken: steht auf dem Pflaster */ }
+      else if (GR && el.imRasen) { /* malt schon der Boden (gelaendegruen.js) */ }
+      else if (BS && el.farbe === 0x7a4ab8 && !el.rund) {
+        // Blumenbeet: viele kleine Beete dicht an dicht
+        const nx = Math.max(1, Math.round(el.b / 2)), nz = Math.max(1, Math.round(el.t / 1.1));
+        for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) kopien.setze('beet_lila', el.x + (i - (nx - 1) / 2) * el.b / nx, 0, el.z + (k - (nz - 1) / 2) * el.t / nz, 0, el.b / nx / 2.05, 1.1, el.t / nz / 1.15);
+      } else flach(el.x, el.z, el.b, el.t, el.farbe, el.e || 1, el.rund, el.wasser ? { rau: 0.2, metall: 0.15, glatt: true, bild: BS ? wasser(el.b, el.t) : null } : {});
       if (el.strasse) { strasseMalen(el, el.strasse); fahrbahnen.push({ laengs: el.strasse, x: el.x, z: el.z, breit: Math.min(el.b, el.t) }); }
       if (el.e === 2 && !el.wasser && !el.rund && (el.farbe === 0x5c9a4c || el.farbe === 0x4f8a45) && Math.min(el.b, el.t) >= 10) wiesen.push(el);
       if (el.modell) { const bm = M(el.modell); if (bm) stueck(bm, el.x, el.z, 0, (el.gr || 1)); }
-      if (el.wasser && el.e) neu(el.rund ? new THREE.TorusGeometry(0.5, 0.012, 6, 40).rotateX(HALB).scale(el.b, 14, el.t) : new THREE.BoxGeometry(el.b + 0.5, 0.3, el.t + 0.5), mat(0xd8d4c8), el.x, el.rund ? 0.12 : -0.02, el.z);       // Beckenrand
+      if (BS && el.wasser && el.modell) { /* kein zweiter Beckenrand */ }
+      else if (BS && el.wasser && el.e && !el.rund) {
+        // Becken mit Rand aus hellem Stein
+        const R = new Haufen(), st = 0xd9d2c2;
+        for (const s of [-1, 1]) { R.kiste(el.b + 1.1, 0.42, 0.55, st, el.x, 0.21, el.z + s * (el.t / 2 + 0.27)); R.kiste(0.55, 0.42, el.t, dunkler(st, 0.95), el.x + s * (el.b / 2 + 0.27), 0.21, el.z); }
+        G.add(R.alsEine(schatten));
+      } else if (el.wasser && el.e) neu(el.rund ? new THREE.TorusGeometry(0.5, 0.012, 6, 40).rotateX(HALB).scale(el.b, 14, el.t) : new THREE.BoxGeometry(el.b + 0.5, 0.3, el.t + 0.5), mat(0xd8d4c8), el.x, el.rund ? 0.12 : -0.02, el.z);       // Beckenrand
     } else if (el.a === 'baeume') {
       for (const [x, z, gr] of plan.punkte.get(nr) || []) baeume[el.art].push([x, 0, z, x * 7 + z, gr]);
     } else if (el.a === 'statuen') {
@@ -459,17 +520,22 @@ export function baueGelaende(plan, gitter, { schatten = true, namen = {}, wenig 
       for (const [x, z] of plan.punkte.get(nr) || []) zelte.push([x, 0, z]);
     } else if (el.a === 'autos') {
       for (const [x, z, f] of plan.punkte.get(nr) || []) autos.push([x, 0, z, 0, 1, f]);
+    } else if (el.a === 'hecke' && BS) {
+      const quer = el.t > el.b, l = Math.max(el.b, el.t), n = Math.max(1, Math.round(l / 2)), dick = Math.min(el.b, el.t);
+      for (let i = 0; i < n; i++) { const q = (i - (n - 1) / 2) * l / n; kopien.setze(l > 24 ? 'hecke_fern' : 'hecke', el.x + (quer ? 0 : q), 0, el.z + (quer ? q : 0), quer ? HALB : 0, l / n / 2, 1.04, Math.max(0.8, dick / 0.85)); }
     } else if (el.a === 'hecke') {
       const laub = M('boden_gras') ? Object.assign(M('boden_gras').clone(), { needsUpdate: true }) : null;      // das Gras-Bild, dunkelgrün gefärbt, sieht aus wie Blätter
       if (laub) laub.repeat.set(Math.max(1, Math.max(el.b, el.t) / 2.5), 0.5);
       neu(new THREE.BoxGeometry(el.b, 1.2, el.t), mat(laub ? 0x3c8240 : 0x2f6a34, { bild: laub }), el.x, 0.6, el.z, true);
     } else if (el.a === 'fahnen') {
       // Fahnenmasten in einer Reihe, jede Fahne hat ihre Farbe
-      for (let i = 0; i < el.n; i++) { fahnenMasten.push([el.x + i * 1.6, 0, el.z]); fahnen.push([el.x + i * 1.6 + 0.62, 5.3, el.z, 0, 1, el.farben[i % el.farben.length]]); }
+      for (let i = 0; i < el.n; i++) if (BS) kopien.setze('fahne', el.x + i * 1.6, 0, el.z, 0.25, 1, 1, 1, el.farben[i % el.farben.length]); else { fahnenMasten.push([el.x + i * 1.6, 0, el.z]); fahnen.push([el.x + i * 1.6 + 0.62, 5.3, el.z, 0, 1, el.farben[i % el.farben.length]]); }
     } else if (el.a === 'huegel') {
-      haupt = neu(new THREE.SphereGeometry(0.5, 24, 10, 0, Math.PI * 2, 0, HALB).scale(el.b, el.h * 2, el.t), mat(el.farbe), el.x, 0, el.z, true);
+      // Helle „Hügel“ sind Stadion-Dächer in der Ferne (Melbourne): eine Kuppel aus vielen flachen Dreiecken
+      if (BS && new THREE.Color(el.farbe).getHSL({}).l > 0.8) haupt = neu(new THREE.IcosahedronGeometry(0.5, 4).scale(el.b, el.h * 2, el.t), mat(el.farbe, { kantig: true, rau: 0.5 }), el.x, 0, el.z, true);
+      else haupt = neu(new THREE.SphereGeometry(0.5, 24, 10, 0, Math.PI * 2, 0, HALB).scale(el.b, el.h * 2, el.t), mat(el.farbe), el.x, 0, el.z, true);
     } else if (el.a === 'meer') {
-      flach(mx, el.ab + 600, 2400, 1200, 0x2a7ab8, 0.9, false, { rau: 0.18, metall: 0.2, glatt: true });
+      flach(mx, el.ab + 600, 2400, 1200, 0x2a7ab8, 0.9, false, { rau: 0.18, metall: 0.2, glatt: true, bild: BS ? wasser(2400, 1200) : null });
       flach(mx, el.ab + 1.5, 2400, 3, 0xe8dcc0, 0.95, false, { glatt: true });                                    // heller Strand-Streifen
     } else if (el.a === 'kugel') {
       if (el.voll) { neu(new THREE.CylinderGeometry(el.r * 1.3, el.r * 1.5, 0.6, 20), mat(0xe8e4dc), el.x, 0.3, el.z); haupt = neu(new THREE.SphereGeometry(el.r, 20, 14), mat(0xf4f0e8, { rau: 0.4 }), el.x, el.r + 0.6, el.z, true); }
@@ -492,6 +558,8 @@ export function baueGelaende(plan, gitter, { schatten = true, namen = {}, wenig 
         neu(new THREE.BoxGeometry(el.b * 0.9, el.h * 0.16, el.t), mat(w), el.x, el.h * 0.92, el.z, true);
         neu(new THREE.BoxGeometry(el.b * 0.9, 1.2, el.t), mat(w), el.x, 0.6, el.z);
       }
+    } else if (el.a === 'tuerme' && BS && !el.spitz && !/^mal_/.test(el.modell || '')) {
+      G.add(tuermeForm(el, stil, { x: mx, z: mz }, false));
     } else if (el.a === 'tuerme') {
       el.p.forEach(([x, z, b, t, h], i) => {
         // Häuser und Hochhäuser der Stadt drumherum: als Modell, wenn es eines gibt
@@ -512,7 +580,18 @@ export function baueGelaende(plan, gitter, { schatten = true, namen = {}, wenig 
       }
       hoehe = Math.min(8, el.h);
     } else if (el.a === 'leinwand') {
-      if (el.b > 1) {
+      if (el.b > 1 && BS) {
+        // Großleinwand mit gemaltem Live-Bild auf zwei Gerüst-Türmen
+        const d = (el.dreh || 0) * Math.PI / 180, L = new Haufen(), c = Math.cos(d), s = Math.sin(d);
+        L.setze('leinwand', el.x, 2, el.z, d, el.b, el.h, 1);
+        for (const q of [-0.3, 0.3]) for (let k = 0; k < 2; k++) L.setze('geruest', el.x + c * q * el.b - s * 0.45, k, el.z - s * q * el.b - c * 0.45, d, 1.2, 1, 1.2);
+        haupt = L.alsEine(schatten); G.add(haupt);
+        const bild = neu(new THREE.PlaneGeometry(el.b * 0.965, el.h * 0.95), new THREE.MeshBasicMaterial({ map: tafelBild(g.kurz || g.name, '', 1) }), el.x + s * 0.03, 2 + el.h / 2, el.z + c * 0.03);
+        bild.rotation.y = d; hoehe = 2 + el.h;
+        // Auch die Rückseite zeigt das Bild: Die Besucher stehen ja auf beiden Seiten
+        const hinten = neu(new THREE.PlaneGeometry(el.b * 0.965, el.h * 0.95), new THREE.MeshBasicMaterial({ map: tafelBild(g.kurz || g.name, '', 1) }), el.x - s * 0.36, 2 + el.h / 2, el.z - c * 0.36);
+        hinten.rotation.y = d + Math.PI;
+      } else if (el.b > 1) {
         // Große Leinwand auf zwei Pfosten
         const lw = new THREE.Group();
         lw.userData.eigen = false;
@@ -557,12 +636,14 @@ export function baueGelaende(plan, gitter, { schatten = true, namen = {}, wenig 
         // Eine offene Schranke am Rand des Geländes: Pfosten, rot-weißer Balken (steht schräg nach oben) und ein Wachhäuschen
         const quer = el.laengs === 'x', halb = (quer ? el.t : el.b) / 2 + 0.5;
         const px = el.x + (quer ? 0 : -halb), pz = el.z + (quer ? -halb : 0);
+        // Steht dort schon das Wartehäuschen? Dann rückt das Wachhäuschen dahinter
+        const eng = quer && plan.teile.some((w) => w.art === 'warten' && Math.abs(w.x - el.x) < 4.5), hx = el.x + (quer ? 0 : halb + 1), hz = el.z + (quer ? halb + (eng ? 3.6 : 1) : 0);
         neu(new THREE.BoxGeometry(0.35, 1.1, 0.35), mat(0xd8d8d8), px, 0.55, pz, true);
         const balken = neu(new THREE.BoxGeometry(4.6, 0.12, 0.12).translate(2.3, 0, 0), mat(0xffffff, { bild: schrankenBild() }), px, 1.05, pz, true);
         balken.rotation.set(0, quer ? -HALB : 0, 1.05);
-        neu(new THREE.BoxGeometry(1.6, 2.4, 1.6), mat(0xe8e6de), el.x + (quer ? 0 : halb + 1), 1.2, el.z + (quer ? halb + 1 : 0), true);
-        neu(new THREE.BoxGeometry(1.9, 0.14, 1.9), mat(0x3a4048), el.x + (quer ? 0 : halb + 1), 2.47, el.z + (quer ? halb + 1 : 0), true);
-        neu(new THREE.BoxGeometry(quer ? 1.62 : 1.1, 0.8, quer ? 1.1 : 1.62), mat(0x8ab4d0, { rau: 0.2 }), el.x + (quer ? 0 : halb + 1), 1.6, el.z + (quer ? halb + 1 : 0));
+        neu(new THREE.BoxGeometry(1.6, 2.4, 1.6), mat(0xe8e6de), hx, 1.2, hz, true);
+        neu(new THREE.BoxGeometry(1.9, 0.14, 1.9), mat(0x3a4048), hx, 2.47, hz, true);
+        neu(new THREE.BoxGeometry(quer ? 1.62 : 1.1, 0.8, quer ? 1.1 : 1.62), mat(0x8ab4d0, { rau: 0.2 }), hx, 1.6, hz);
       } else if (el.art === 'hotelweg') {
         flach(el.x, el.z, el.b, el.t, ASPHALT_DUNKEL, 3);                                         // die Vorfahrt vor dem Hotel
       } else if (el.art === 'wagen') {
@@ -604,7 +685,8 @@ export function baueGelaende(plan, gitter, { schatten = true, namen = {}, wenig 
     } else if (el.a === 'zaun') {
       // Autogramm-Zaun mit drei wartenden Kindern
       haupt = neu(new THREE.BoxGeometry(el.b, 1.0, 0.08), mat(0x3a4a5a), el.x, 0.5, el.z, true);
-      if (M('absperrgitter')) { haupt.visible = false; for (const s of [-1, 1]) gitterTeile.push([el.x + s, 0, el.z, HALB]); }
+      if (BS) { haupt.visible = false; for (const s of [-1, 1]) kopien.setze('gitter', el.x + s, 0, el.z, 0, 1); }
+      else if (M('absperrgitter')) { haupt.visible = false; for (const s of [-1, 1]) gitterTeile.push([el.x + s, 0, el.z, HALB]); }
       for (let i = 0; i < 3; i++) {
         const kind = requisit('ballkind', { farbe: [0xe8442a, 0xe8f04a, 0x2a8af0][i], hell: [0.3, 0.72] });
         if (!kind) break;
@@ -630,12 +712,14 @@ export function baueGelaende(plan, gitter, { schatten = true, namen = {}, wenig 
       Object.assign(fb.material, { polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -60 });
       const wandMat = mat(0xece6da);
       for (const w of raum.waende) drin(new THREE.BoxGeometry(w.b + (w.b < 1 ? 0.1 : 0), 1.15, w.t + (w.t < 1 ? 0.1 : 0)), wandMat, w.x, 0.575, w.z);
-      for (const mo of raum.moebel) {
+      // Mit dem Bausatz stehen auch drinnen nur selbst gebaute Möbel (die fertigen Modelle sahen aus der Nähe verbeult aus)
+      const extra = BS ? raum.moebel.map((mo) => ({ art: STATT[mo.name] || 'regal', x: mo.x, z: mo.z, dreh: mo.dreh })) : [];
+      for (const mo of BS ? [] : raum.moebel) {
         const mm = M(mo.name);
         if (mm) stueck(mm, mo.x, mo.z, mo.dreh, 1, 1, 1, false, innen);
         else drin(new THREE.BoxGeometry(1.4, 0.9, 0.9), mat(0x8a7a66), mo.x, 0.45, mo.z).rotation.y = mo.dreh;
       }
-      if (raum.sachen && raum.sachen.length) innen.add(moebelBauen(raum.sachen));       // alles Selbstgebaute: Regale, Tische, Pflanzen …
+      if (extra.length || (raum.sachen && raum.sachen.length)) innen.add(moebelBauen([...(raum.sachen || []), ...extra]));       // alles Selbstgebaute: Regale, Tische, Pflanzen …
       G.add(innen);
       raeume.push({ r: raum, aussen, innen });
     }
@@ -669,7 +753,7 @@ export function baueGelaende(plan, gitter, { schatten = true, namen = {}, wenig 
   // ---- Alle Tennisplätze auf einmal ----
   for (const key of Object.keys(plaetze)) {
     const { feld, liste } = plaetze[key];
-    bilder.platz[key] = bilder.platz[key] || platzBild(feld[0], feld[1]);
+    bilder.platz[key] = bilder.platz[key] || (wenig || alt ? platzBild : feldBild)(feld[0], feld[1]);
     viele(new THREE.PlaneGeometry(PLATZ_B, PLATZ_L).rotateX(-HALB), mat(0xffffff, { bild: bilder.platz[key] }), liste);
   }
   viele(new THREE.BoxGeometry(PLATZ_B * 0.62, 0.5, 0.06), mat(0x20242c), netze);
@@ -684,15 +768,21 @@ export function baueGelaende(plan, gitter, { schatten = true, namen = {}, wenig 
   // ---- Die Landschaft rundherum: Berge, Wald, Vororte, Stadt, Felder (umgebung.js). Ihre Bäume kommen mit in die Baum-Listen. ----
   umgebungBauen({ g, plan, bilder, mat, neu, flach, G, baeume, wenig });
   // Mit Modellen: Die Bäume nah an den Türen sind echte Modelle (viele Dreiecke), alle anderen zwei gekreuzte Bilder desselben Baums.
+  if (GR) for (const [x, z, gr] of GR.baeume) baeume[g.baum && baeume[g.baum] ? g.baum : { wueste: 'palme', mittelmeer: 'pinie', alpen: 'zypresse' }[stil] || 'laub'].push([x, 0, z, x * 7 + z, gr]);
   const nahGrenze = (() => {
     const weiten = [];
     for (const art of Object.keys(BAUM)) for (const b of baeume[art]) { b[5] = Math.min(...plan.orte.map((o) => Math.hypot(o.tx - b[0], o.tz - b[2]))); weiten.push(b[5]); }
     weiten.sort((a, b) => a - b);
-    return weiten.length > NAH_BAEUME ? weiten[NAH_BAEUME] : Infinity;
+    const nah = BS ? NAH_BAUSATZ : NAH_BAEUME; return weiten.length > nah ? weiten[nah] : Infinity;
   })();
   for (const art of Object.keys(BAUM)) {
     const [stamm, sf, krone, kf] = BAUM[art];
-    const name = art === 'zypresse' && g.fichte ? 'fichte' : art, bm = M('baum_' + name), bild = M('baum_' + name + '_flach');
+    const name = art === 'zypresse' && g.fichte ? 'fichte' : art, bm = BS ? null : M('baum_' + name), bild = BS ? null : M('baum_' + name + '_flach');
+    if (BS) {
+      // Nah an den Türen stehen Bäume mit vielen Blättern, weiter weg dieselben Bäume mit wenigen Dreiecken
+      baeume[art].forEach(([x, y, z, dreh, gr, weit], i) => kopien.setze(weit < nahGrenze ? 'baum_' + (name === 'laub' && i % 2 ? 'laub2' : name) : 'baum_' + name + '_fern', x, y, z, dreh, gr, gr * (0.92 + (i * 37 % 17) / 100), gr));
+      continue;
+    }
     if (bm && bild) {
       vieleM(bm, baeume[art].filter((b) => b[5] < nahGrenze).map(([x, y, z, dreh, gr]) => [x, y, z, dreh, gr]));
       const fern = baeume[art].filter((b) => b[5] >= nahGrenze), [fb, fh] = FLACH[name], h = BAUM_HOCH[name];
@@ -713,7 +803,13 @@ export function baueGelaende(plan, gitter, { schatten = true, namen = {}, wenig 
   }
   // ---- Sonnenschirme und Zelte ----
   const hell = (f) => new THREE.Color(f).lerp(new THREE.Color(0xffffff), 0.45).getHex();
-  const schirmM = M('schirmtisch'), zeltM = M('zelt'), standM = M('stand');
+  if (BS) {
+    for (const farbe of Object.keys(schirme)) { schirme[farbe].forEach(([x, y, z, d, gr], i) => kopien.setze('schirmtisch', x, y, z, i * 1.3, gr * 0.95, gr * 0.95, gr * 0.95, +farbe)); delete schirme[farbe]; }
+    // Zelte und Stände wechseln sich ab: Pavillon, Eis, Imbiss, Fan-Laden
+    zelte.forEach(([x, y, z], i) => { const art = ['pavillon', 'stand_eis', 'stand_imbiss', 'pavillon', 'stand_fan'][i % 5]; kopien.setze(art, x, y, z, 0, 1, 1, 1, [0xd8483a, 0x3a7ad8, 0xe8b83a, 0x3a9a6a][i % 4]); });
+    zelte.length = 0;
+  }
+  const schirmM = BS ? null : M('schirmtisch'), zeltM = BS ? null : M('zelt'), standM = BS ? null : M('stand');
   for (const farbe of Object.keys(schirme)) {
     if (schirmM) { vieleM(schirmM, schirme[farbe].map(([x, y, z, d, gr], i) => [x, y, z, i * 1.3, gr, hell(+farbe)])); continue; }
     viele(new THREE.CylinderGeometry(0.05, 0.05, 2.3, 5).translate(0, 1.15, 0), mat(0x8a8a8a), schirme[farbe]);
@@ -773,7 +869,24 @@ export function baueGelaende(plan, gitter, { schatten = true, namen = {}, wenig 
     }
   });
   // ---- Flutlicht, Schiedsrichterstühle, Bänke, Fahnen ----
-  const lichtM = masten.length <= 24 ? M('flutlicht') : null;        // das Flutlicht-Modell hat viele Dreiecke: nur, wenn es wenige Masten sind
+  if (BS) {
+    for (const [x, y, z, d = 0] of masten) kopien.setze('mast', x, y, z, d, 1);
+    masten.length = 0;
+    const lat = g.zuFuss || ['england', 'europa', 'alpen', 'mittelmeer'].includes(stil) ? 'laterne_alt' : 'laterne';
+    for (const [x, y, z, d] of laternen) kopien.setze(lat, x, y, z, d, 1);
+    for (const [x, y, z, d] of kuebel) kopien.setze('kuebel', x, y, z, d, 1);
+    laternen.length = kuebel.length = 0;
+    if (GR) {
+      for (const [x, z, d] of GR.baenke) kopien.setze('parkbank', x, 0.05, z, d, 1);
+      for (const [x, z] of GR.eimer) kopien.setze('eimer', x, 0.05, z, 0, 1);
+      for (const [x, z, d] of GR.laternen) kopien.setze(lat, x, 0.05, z, d, 1);
+      GR.beete.forEach(([x, z, d], i) => kopien.setze(i % 3 === 1 ? 'beet_lila' : 'beet', x, 0.03, z, d, 0.95));
+      for (const [x, z, d, gr] of GR.buesche) kopien.setze('busch', x, 0, z, d, gr);
+      for (const [x, z, d, l] of GR.hecken) kopien.setze('hecke_fern', x, 0, z, d, l, 1.05, 1.1);
+    }
+    for (const m of kopien.alsViele(schatten)) G.add(m);
+  }
+  const lichtM = masten.length && masten.length <= 24 ? M('flutlicht') : null;        // das Flutlicht-Modell hat viele Dreiecke: nur, wenn es wenige Masten sind
   if (lichtM) vieleM(lichtM, masten.map(([x, y, z], i) => [x, y, z, x < mx ? HALB : -HALB]), false);
   else {
     viele(new THREE.CylinderGeometry(0.09, 0.14, 9, 5).translate(0, 4.5, 0), mat(0x9a9ea6), masten);
@@ -781,9 +894,9 @@ export function baueGelaende(plan, gitter, { schatten = true, namen = {}, wenig 
   }
   // In alten Städten (England, Europa, Alpen, Mittelmeer) und im Städtchen steht eine alte Laterne aus Gusseisen
   const altStadt = g.zuFuss || ['england', 'europa', 'alpen', 'mittelmeer'].includes(g.stil);
-  const latM = (altStadt && M('laterne_alt')) || M('laterne'), gitM = M('absperrgitter');
+  const latM = BS ? null : (altStadt && M('laterne_alt')) || M('laterne'), gitM = BS ? null : M('absperrgitter');
   if (latM) vieleM(latM, laternen, false);
-  const kuebelM = M('pflanzkuebel'), tonneM = M('muelltonne'), bistroM = M('bistro');
+  const kuebelM = BS ? null : M('pflanzkuebel'), tonneM = M('muelltonne'), bistroM = M('bistro');
   if (kuebelM) vieleM(kuebelM, kuebel);
   if (tonneM) vieleM(tonneM, tonnen);
   if (bistroM) vieleM(bistroM, bistros);

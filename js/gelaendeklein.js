@@ -86,7 +86,7 @@ function zufallAus(text) {
 const S = (name, x, z, b, t, h, mehr = {}) => ({ a: 'stadion', name, x, z, b, t, h, ...mehr });
 const H = (name, x, z, b, t, h, mehr = {}) => ({ a: 'haus', name, x, z, b, t, h, ...mehr });
 const P = (x, z, nx, nz, mehr = {}) => ({ a: 'plaetze', x, z, nx, nz, ...mehr });
-const F = (x, z, b, t, farbe, mehr = {}) => ({ a: 'flaeche', x, z, b, t, farbe, ...mehr });
+const F = (x, z, b, t, farbe, mehr = {}) => ({ a: 'flaeche', x, z, b, t, farbe, wasser: farbe === WASSER, ...mehr });
 const B = (art, mehr) => ({ a: 'baeume', art, ...mehr });
 const INFO = (name, x, z, text, seite = 's') => ({ a: 'leinwand', x, z, b: 0.1, h: 0.1, name, tuer: seite, info: text });
 

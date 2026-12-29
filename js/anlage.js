@@ -18,10 +18,13 @@ import { requisit } from './requisiten.js';
 import { planVon, planAus } from './gelaende.js';
 import { baueGelaende, gluecksballBauen, fahrerSetzen, schildBauen, pfeileBauen } from './gelaendebau.js';
 import { Besucher } from './besucher.js';
-import { gitterBauen, frei, weg, naechsteFreie, hoeheBei } from './wege.js';
+import { gitterBauen, frei, sicht, weg, naechsteFreie, hoeheBei } from './wege.js';
+import { nahSetzen } from './gelaendebausatz.js';
 import { ladeModelle, fehltNoch } from './gelaendemodelle.js';
 import { streckeBauen, ortAuf, TEMPO_KURVE } from './hotelfahrt.js';
 import { TIPP_WEIT } from './hotelweg.js';
+
+const ALTES_GELAENDE = typeof location !== 'undefined' && /[?&]altegelaende\b/.test(location.search);      // zum Vergleichen: die Gelände wie früher, ohne den Bausatz aus Blender
 
 // ---- Zahlen zum Einstellen ----
 const TEMPO = 3.4;            // so schnell läuft die Figur (Meter pro Sekunde)
@@ -97,6 +100,7 @@ export class Anlage {
     this.knueppel = null;      // id des Fingers, der gerade läuft
     this.kamTaste = null;      // welcher Kamera-Knopf gerade gedrückt ist ('links', 'rechts', 'nah', 'fern')
     this.art = 'reit';         // Art der Steuerung: 'reit' = genau wie auf dem Pferdehof im Reitturnier, 'frei' = mit freier Kamera (drei Finger schieben die Ansicht)
+    this.neuAn = true;         // Gelände aus dem Blender-Bausatz (false = Aussehen wie früher)
     this.frei = null;          // freie Kamera: { x, z } = die Stelle am Boden, auf die sie schaut. null = sie folgt der Figur
     this.stimmung = { zeit: 'tag', wetter: 'sonne' };      // Tageszeit und Wetter auf dem Gelände (gelaendewetter.js), gesetzt mit stimmungSetzen
     this.blick = { x: 0, z: 0 };   // dorthin schaut die Kamera gerade (merken wir uns, damit die freie Kamera ohne Ruck losfährt)
@@ -325,7 +329,7 @@ export class Anlage {
     const namen = { ...Object.fromEntries(ORTE.concat([ZAUN]).map((o) => [o.id, { name: o.name, text: o.text }])), ...(plan.g.orteNamen || {}) };
     // Wohnst du gleich auf der Anlage (Urlaubshotel), fährt natürlich kein Fahrdienst zum Hotel
     if (plan.g.imHotel && namen.hotel) namen.hotel = { name: 'Dein Hotelzimmer', text: 'Du wohnst gleich hier auf der Anlage. ' + (namen.hotel.text || '') };
-    const bau = this.bau = baueGelaende(plan, this.gitter, { schatten: g.quality !== 'niedrig', wenig: g.quality === 'niedrig', namen });
+    const bau = this.bau = baueGelaende(plan, this.gitter, { schatten: g.quality !== 'niedrig', wenig: g.quality === 'niedrig', namen, alt: this.frueher });
     this.gruppe.add(bau.gruppe);
     this.klick = bau.klick;
     this.boden = bau.boden;
@@ -335,9 +339,12 @@ export class Anlage {
   wegraeumen(gruppe) {
     gruppe.traverse((m) => {
       if (m.userData.nurStoff) m.material.dispose();                       // ein fahrendes Auto: nur seine eigene Lackfarbe freigeben, die Form wird noch gebraucht
+      if (m.userData.nurForm) m.geometry.dispose();                         // aus dem Bausatz zusammengesetzt: Das Material teilen sich alle Teile
+      if (m.userData.kopien) m.dispose();
       if (!m.userData.eigen || !m.material) return;
       if (m.isMesh) m.geometry.dispose();
       if (m.material.map) m.material.map.dispose();
+      for (const b of m.material.userData.bilder || []) b.dispose();
       m.material.dispose();
     });
     gruppe.removeFromParent();
@@ -384,7 +391,9 @@ export class Anlage {
     this.zeit = 0; this.uhrAn = false; this.angekommen = false;      // Stoppuhr für den Fußweg zum Hotel
     this.gelaendeId = gelaende;
     if (g.stadium.group) g.stadium.group.visible = false;      // das Stadion macht Pause
-    const plan = typeof gelaende === 'string' ? planVon(gelaende) : gelaende ? planAus(gelaende) : null;      // Kürzel eines großen Turniers oder ein fertiges Gelände
+    this.frueher = !this.neuAn || ALTES_GELAENDE;      // so bauen wie früher? (Einstellungen → Turniergelände, oder ?altegelaende in der Adresse)
+    const opt = { gruen: !this.frueher && g.quality !== 'niedrig' };                    // Rasen, Wege, Beete und Bänke dazu ausrechnen
+    const plan = typeof gelaende === 'string' ? planVon(gelaende, opt) : gelaende ? planAus(gelaende, undefined, opt) : null;      // Kürzel eines großen Turniers oder ein fertiges Gelände
     if (plan) this.starteGelaende(plan); else this.starteKreis();
     // Die Figur startet beim Fahrdienst und schaut zur Mitte
     const startOrt = this.orte.find((o) => o.id === woher) || this.orte.find((o) => o.id === 'hotel');
@@ -599,7 +608,7 @@ export class Anlage {
     if (this.ziel && this.pfad) {
       // Großes Gelände: den gefundenen Weg Punkt für Punkt ablaufen
       let n = this.pfad[0];
-      while (this.pfad.length > 1 && Math.hypot(n.x - p.x, n.z - p.z) < 0.7) { this.pfad.shift(); n = this.pfad[0]; }
+      while (this.pfad.length > 1 && (Math.hypot(n.x - p.x, n.z - p.z) < 0.12 || (Math.hypot(n.x - p.x, n.z - p.z) < 0.7 && sicht(this.gitter, p.x, p.z, this.pfad[1].x, this.pfad[1].z)))) { this.pfad.shift(); n = this.pfad[0]; }
       const dx = n.x - p.x, dz = n.z - p.z, weit = Math.hypot(dx, dz);
       if (this.pfad.length === 1 && weit < 0.15) { p.vx = p.vz = 0; this.ziel = null; this.pfad = null; }
       else {
@@ -635,9 +644,18 @@ export class Anlage {
     if (this.gitter) {
       // Großes Gelände: Ist die neue Stelle zugebaut, rutscht die Figur an der Wand entlang (nur seitlich oder nur vor/zurück)
       const nx = p.x + p.vx * dt, nz = p.z + p.vz * dt;
-      if (frei(this.gitter, nx, nz)) { p.x = nx; p.z = nz; }
+      const ax = p.x, az = p.z;
+      if (this.pfad && this.ziel && this.haengt > 0.25) {
+        // Beim Hinlaufen an einer Ecke hängen geblieben (Zaun, Bank, Beet): zuerst in die Mitte des eigenen Kästchens
+        // rücken, dann von genau dort einen neuen Weg suchen
+        const G = this.gitter, cx = G.x0 + (Math.floor((p.x - G.x0) / G.zelle) + 0.5) * G.zelle, cz = G.z0 + (Math.floor((p.z - G.z0) / G.zelle) + 0.5) * G.zelle, dx = cx - p.x, dz = cz - p.z, l = Math.hypot(dx, dz), s = Math.min(l, 2 * dt);
+        if (l > 0.02) { p.x += dx / l * s; p.z += dz / l * s; }
+        else { this.pfad = weg(G, p.x, p.z, this.ziel.x, this.ziel.z) || this.pfad; this.haengt = 0; }
+      } else if (frei(this.gitter, nx, nz)) { p.x = nx; p.z = nz; }
       else if (frei(this.gitter, nx, p.z)) p.x = nx;
       else if (frei(this.gitter, p.x, nz)) p.z = nz;
+      if (!(this.haengt > 0.25)) this.haengt = this.pfad && Math.hypot(p.x - ax, p.z - az) < 0.3 * tempo * dt ? (this.haengt || 0) + dt : 0;      // wie lange kommt sie schon kaum voran?
+      if (!this.pfad) this.haengt = 0;
     } else {
       p.x += p.vx * dt; p.z += p.vz * dt;
       // Nicht durch Häuser laufen und nicht vom Gelände herunter
@@ -845,6 +863,7 @@ export class Anlage {
     k.w += (k.zw - k.w) * weich; k.e += (k.ze - k.e) * weich; k.d += (k.zd - k.d) * weich;
     // Auf einem hohen, schmalen Bildschirm geht die Kamera etwas weiter weg
     let d = k.d * (g.aspect < 1 ? 1.35 : 1);
+    nahSetzen(this.fahrt ? 0 : Math.min(16, d * 0.62));      // Bäume direkt vor der Kamera werden durchsichtig
     // Weit weg bleibt die Kamera immer ein Stück über den Dächern (sonst hinge sie mitten in einer Tribüne):
     // Ab 25 m Abstand wächst die Mindesthöhe, ab 60 m sind es 30 m über dem Boden.
     // Die freie Kamera schwebt immer mindestens FREI_HOCH Meter über dem Boden – so steckt sie nie in einem Stadion

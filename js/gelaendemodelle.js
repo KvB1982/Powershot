@@ -10,6 +10,7 @@
 // seine Mitte liegt bei x = 0 und z = 0, und „vorn“ zeigt nach +z (nach Süden auf der Karte).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { ladeBausatz } from './gelaendebausatz.js';
 
 const ORDNER = 'assets/gelaende/';
 const V = Math.PI / 2;         // eine Vierteldrehung
@@ -79,7 +80,8 @@ function ladeEins(name) {
   if (fertig.has(name)) return Promise.resolve();
   if (laeuft.has(name)) return laeuft.get(name);
   let p;
-  if (name.endsWith('_flach')) {
+  if (name === 'bausatz') p = ladeBausatz().then((t) => { fertig.set(name, t); });          // die Kiste mit den Bauteilen aus Blender
+  else if (name.endsWith('_flach')) {
     // Ein Bild von einem Baum (für Bäume weit hinten: zwei gekreuzte Bildtafeln statt 6000 Dreiecken)
     p = new THREE.TextureLoader().loadAsync(ORDNER + name + '.webp').then((bild) => { bild.colorSpace = THREE.SRGBColorSpace; fertig.set(name, bild); });
   } else if (name.startsWith('boden_')) {

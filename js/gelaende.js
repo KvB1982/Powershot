@@ -27,6 +27,7 @@
 import { kleinesGelaende } from './gelaendeklein.js';
 import { gitterBauen, frei, weg } from './wege.js';
 import { hotelPlanen } from './hotelfahrt.js';
+import { gruenPlanen } from './gelaendegruen.js';
 
 // So groß ist ein Tennisplatz auf dem Gelände (mit Auslauf) und so viel Abstand ist zum nächsten
 export const PLATZ_L = 13, PLATZ_B = 7, LUECKE_B = 1.2, LUECKE_L = 1.5;
@@ -38,7 +39,7 @@ const PFLASTER = 0xcfc8ba, ASPHALT = 0x77777c, RASEN = 0x4f8a45, WIESE = 0x5c9a4
 const S = (name, x, z, b, t, h, mehr = {}) => ({ a: 'stadion', name, x, z, b, t, h, ...mehr });
 const H = (name, x, z, b, t, h, mehr = {}) => ({ a: 'haus', name, x, z, b, t, h, ...mehr });
 const P = (x, z, nx, nz, mehr = {}) => ({ a: 'plaetze', x, z, nx, nz, ...mehr });
-const F = (x, z, b, t, farbe, mehr = {}) => ({ a: 'flaeche', x, z, b, t, farbe, ...mehr });
+const F = (x, z, b, t, farbe, mehr = {}) => ({ a: 'flaeche', x, z, b, t, farbe, wasser: farbe === WASSER, ...mehr });
 const B = (art, mehr) => ({ a: 'baeume', art, ...mehr });
 const AUTO = (x, z) => ({ a: 'auto', x, z, b: 4.4, t: 2, ort: 'hotel', tuer: 's' });
 const ZAUN = (x, z) => ({ a: 'zaun', x, z, b: 4, t: 1, ort: 'fans', tuer: 's' });
@@ -393,7 +394,7 @@ export const GELAENDE = {
     stil: 'asien', name: 'Qizhong Tennis Center', stadt: 'Shanghai, China',
     rand: { x0: -82, x1: 82, z0: -66, z1: 66 }, umland: 0x4a8a44, boden: 0xc8c8c0, feld: [0x3a4aa8, 0x2a6a8a],
     teile: [
-      F(0, -52, 70, 16, WASSER, { e: 2, rund: true }), F(0, -5, 76, 76, 0xe0dcd0, { e: 2, rund: true }),
+      F(-61, 3, 26, 22, WASSER, { e: 2, rund: true }), F(0, -5, 76, 76, 0xe0dcd0, { e: 2, rund: true }),
       B('laub', { feld: [0, -110, 400, 70], n: 90 }), B('laub', { feld: [-130, 0, 80, 200], n: 50 }), B('laub', { feld: [130, 0, 80, 200], n: 50 }),      // der „Wald“ der Sportstadt
       S('Centre Court', 0, -5, 52, 52, 14, { modell: 'mal_qizhong', form: 'rund', dach: 'blume', farbe: 0xe4e4e0, sitz: 0x7a2a3a, ort: 'court', tuer: 's',
         text: 'Das Dach dieses Stadions besteht aus acht riesigen Stahl-Blättern. Sie drehen sich in acht Minuten auf – wie eine Magnolie, die Blume der Stadt Shanghai. 13.800 Plätze.' }),
@@ -634,11 +635,12 @@ function strassenFuer(g, teile, fest) {
 //   sperren = Formen, durch die man nicht laufen kann
 //   orte    = alle Türen: { id, name, text, info, tx, tz (da steht man), wx, wz (da ist die Tür in der Wand), teil }
 //   punkte  = wo Bäume, Statuen, Schirme und Zelte genau stehen (je Baustein eine Liste [x, z, größe])
-export const planVon = (id) => (GELAENDE[id] ? planAus(GELAENDE[id], id) : null);
+export const planVon = (id, opt) => (GELAENDE[id] ? planAus(GELAENDE[id], id, opt) : null);
 // Das Gelände für ein Turnier: die großen haben einen eigenen Plan, für die kleinen wird einer zusammengebaut (gelaendeklein.js)
 export const gelaendeFuer = (def) => (def ? GELAENDE[def.id] || kleinesGelaende(def) : null);
 // g = ein Gelände (aus GELAENDE oder von kleinesGelaende) · id = ein Kürzel, nur für den Zufall der Bäume
-export function planAus(g, id = g.name) {
+// opt.gruen === false: ohne Wege, Rasen und Büsche (so wie die Gelände früher aussahen)
+export function planAus(g, id = g.name, { gruen = true } = {}) {
   if (!g) return null;
   const teile = g.teile.map((el) => (el.a === 'plaetze' ? { ...el, ...plaetzeMass(el) } : { ...el }));
   const sperren = [], orte = [], punkte = new Map(), fest = [], raeume = [];
@@ -756,7 +758,10 @@ export function planAus(g, id = g.name) {
       for (const [x, zz] of liste) sperren.push({ x, z: zz, b: 4, t: 4 });
     }
   });
-  return { id, g, teile, sperren, orte, punkte, raeume, hotel };
+  const plan = { id, g, teile, sperren, orte, punkte, raeume, hotel };
+  // 4. Wo sind Wege, wo wächst Rasen, wo stehen Bänke, Büsche und Beete? (gelaendegruen.js)
+  if (gruen) gruenPlanen(plan, String(g.name || id).length * 31 + String(g.name || id).charCodeAt(0));
+  return plan;
 }
 
 // Die neun Orte, die jedes Gelände braucht (dort passiert am Turniertag etwas)

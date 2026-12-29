@@ -4,13 +4,14 @@
 // Das Wetter ändert nur das Aussehen (Himmel, Licht, Schatten, Dunst, Regen) – am Spiel ändert es nichts.
 
 import * as THREE from 'three';
+import { nachtSetzen } from './gelaendebausatz.js';
 
-// Tageszeiten: Himmel, Farbe und Stärke der Sonne, Helligkeit von überall, wo die Sonne steht (von der Figur aus: [Osten, hoch, Süden])
+// Tageszeiten: Himmel, Farbe und Stärke der Sonne, Helligkeit von überall, licht = so hell leuchten Fenster und Laternen, wo die Sonne steht (von der Figur aus: [Osten, hoch, Süden])
 export const ZEITEN = {
   morgen: { name: 'Morgen', bild: '🌅', himmel: 0xf1c9a8, farbe: 0xffc892, sonne: 1.5, hell: 0.95, ri: [-96, 52, 56] },
   tag:    { name: 'Mittag', bild: '🕛', himmel: 0x8cc0ee, farbe: 0xfff4e0, sonne: 2.3, hell: 1.25, ri: [50, 110, 40] },
-  abend:  { name: 'Abend', bild: '🌇', himmel: 0xeea474, farbe: 0xff9a5a, sonne: 1.35, hell: 0.85, ri: [98, 44, 60] },
-  nacht:  { name: 'Nacht', bild: '🌙', himmel: 0x1a2748, farbe: 0x9db2ff, sonne: 0.55, hell: 0.42, ri: [-40, 105, 50] },
+  abend:  { name: 'Abend', bild: '🌇', himmel: 0xeea474, farbe: 0xff9a5a, sonne: 1.35, hell: 0.85, licht: 0.55, ri: [98, 44, 60] },
+  nacht:  { name: 'Nacht', bild: '🌙', himmel: 0x1a2748, farbe: 0x9db2ff, sonne: 0.55, hell: 0.42, licht: 1, ri: [-40, 105, 50] },
 };
 // Wetter: grau = so viel Grau kommt in den Himmel, sonne/hell = mal so viel Licht, nah/fern = so viel näher rückt der Dunst, regen = fallen Tropfen?
 export const WETTER = {
@@ -61,6 +62,7 @@ export class GelaendeWetter {
     this.licht.intensity += (Z.sonne * W.sonne - this.licht.intensity) * k;
     this.hemi.color.lerp(this.c2.set(0xffffff).lerp(this.c.set(Z.farbe), 0.5), k);
     this.hemi.intensity += (Z.hell * W.hell - this.hemi.intensity) * k;
+    this.licht_an = (this.licht_an ?? 0) + ((Z.licht || 0) - (this.licht_an ?? 0)) * k; nachtSetzen(this.licht_an);      // Fenster und Laternen gehen an
     this.nah += (W.nah - this.nah) * k; this.fern += (W.fern - this.fern) * k;
     // Die Sonne wandert mit der Figur mit, damit die Schatten in ihrer Nähe scharf sind
     this.ri.lerp(this.v.set(Z.ri[0], Z.ri[1], Z.ri[2]), k);
