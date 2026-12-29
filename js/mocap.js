@@ -9,7 +9,7 @@ let data = null;
 // Diese Dateien liegen im Repository – sie laufen also auch auf GitHub Pages und in der App.
 let frei = null;
 
-export async function loadGang(urls = ['assets/gang.json', 'assets/lauf.json']) {
+export async function loadGang(urls = ['assets/gang.json', 'assets/lauf.json', 'assets/schlag.json']) {
   const alle = { clips: {} };
   await Promise.all(urls.map(async (url) => {
     try {
@@ -36,7 +36,17 @@ export async function loadMocap(url = 'mocap/bewegungen.json') {
 }
 
 // (Eine eigene Aufnahme aus mocap/ geht vor, sonst kommt die frei verwendbare.)
-export const mocapClip = (name) => (data && data.clips[name]) || (frei && frei.clips[name]) || null;
+// Schläge und Bereitschaft aus assets/schlag.json sind in Blender gebaut (tools/blender/bewegungen.py). Wer lieber die
+// Bewegungen von früher sieht, stellt sie in den Einstellungen ab (schlaegeNeu) – dann rechnet wieder posen.js.
+const IMMER_ALT = typeof location !== 'undefined' && /[?&]alteschlaege/.test(location.search || '');
+let neu = !IMMER_ALT;
+export const schlaegeNeu = (an) => { neu = an && !IMMER_ALT; };
+export const mocapClip = (name) => {
+  if (data && data.clips[name]) return data.clips[name];
+  const c = frei && frei.clips[name];
+  return c && (neu || !c.blender) ? c : null;
+};
+export const mocapEigen = (name) => (data && data.clips[name]) || null;      // nur die gekauften oder selbst gemachten Aufnahmen
 // Eine Aufnahme als Schleife abspielen (Warten auf den Ball): Das Ende blendet weich in den Anfang über.
 export function mocapLoop(clip, time) {
   const len = clip.tEnd - clip.t0, over = 0.5;

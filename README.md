@@ -88,7 +88,7 @@ Unter „Einstellungen → Spielerfiguren“ kann man auf die einfache Figur zur
 Für einige Schläge kann das Spiel echte, aufgezeichnete Bewegungen benutzen. Die Aufnahmen sind gekauft
 („Tennis Animation Pack“ von Ailive auf fab.com, FBX mit Unreal-Skelett) und dürfen nicht weitergegeben werden.
 Sie liegen deshalb nur lokal im Ordner `mocap/`, der nicht in dieses Repository hochgeladen wird.
-Ohne den Ordner läuft das Spiel ganz normal mit den Bewegungen aus `js/posen.js`.
+Ohne den Ordner spielt das Spiel die Schläge, die wir selbst in Blender gebaut haben (`tools/blender/bewegungen.py` → `assets/schlag.json`).
 
 So kommen neue Aufnahmen ins Spiel:
 

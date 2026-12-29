@@ -9,11 +9,13 @@
 // Seit 21.11.2026 sehen die Besucher wie echte Menschen aus: sieben Menschen aus MakeHuman (CC0, assets/besucher/b1.glb … b7.glb,
 // siehe assets/QUELLEN_MENSCHEN.md). Auch sie haben im Spiel keine Knochen – jeder ist vorher in 13 Haltungen „gebacken“ worden
 // (acht Bilder eines Doppelschritts, Stehen, Handy, Foto, Hände in den Hüften, Reden; tools/mensch/menge.mjs).
-// Das Spiel zeigt für jeden Besucher immer die Form, die gerade passt. Bis die Dateien geladen sind, bei Qualität „niedrig“
+// Seit 29.12.2026 mischt die Grafikkarte die Haltungen weich ineinander (js/menschenmenge.js), statt von Bild zu Bild zu springen.
+// Bis die Dateien geladen sind, bei Qualität „niedrig“
 // und mit ?altebesucher in der Adresse laufen die einfachen Figuren aus 15 Teilen herum.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Menge, Haltung } from './menschenmenge.js';
 import { frei, naechsteFreie, weg } from './wege.js';
 
 // ---- Zahlen zum Einstellen ----
@@ -196,7 +198,7 @@ export class Besucher {
     if (schatten && !ALTE_BESUCHER) ladeMenschen().then((M) => { if (M && this.gruppe.parent) this.menschenBauen(M); });
   }
 
-  // Die Menschen sind da: Für jeden Menschen und jede seiner 13 Haltungen gibt es eine Form, die ganz oft gezeichnet werden kann.
+  // Die Menschen sind da: Jeden der sieben Menschen gibt es einmal, er wird ganz oft gezeichnet – jedes Mal in seiner eigenen Haltung (menschenmenge.js).
   // Die 15 einfachen Teile werden unsichtbar.
   menschenBauen(M) {
     const zahl = {};
@@ -213,12 +215,9 @@ export class Besucher {
           #endif`);
       };
       this.echtMat.push(mat);
-      this.echt[name] = M[name].bilder.map((geo) => {
-        const m = new THREE.InstancedMesh(geo, mat, n);
-        m.setColorAt(0, weiss); m.count = 0; m.frustumCulled = false; m.castShadow = this.schatten;
-        this.gruppe.add(m);
-        return m;
-      });
+      const m = this.echt[name] = new Menge(M[name].bilder, mat, n, this.schatten);
+      m.netz.setColorAt(0, weiss);
+      this.gruppe.add(m.netz);
     }
     for (const m of Object.values(this.teil)) m.visible = false;
     this.hilf = new THREE.Object3D(); this.farbe = new THREE.Color();
@@ -226,19 +225,21 @@ export class Besucher {
   }
 
   // Einen Besucher als Menschen zeigen: die passende Haltung aussuchen und an seine Stelle setzen
-  zeige(p, t) {
+  zeige(p, t, dt) {
+    const e = t + p.eigen, H = p.haltung || (p.haltung = new Haltung(STEH));
     let bild = STEH;
-    if (p.gang > 0.5) bild = Math.floor((((p.takt / 6.283) % 1) + 1) % 1 * SCHRITT_BILDER) % SCHRITT_BILDER;
-    else if (p.plaudert) bild = p.geste % 2 ? REDEN : STEH;
+    // Wer sich unterhält, redet abwechselnd mit den Händen – gerade der eine, dann der andere
+    if (p.plaudert) bild = Math.sin(t * 0.9 + (p.i % 2) * 3.1) > 0 && Math.sin(e * 2.3) > -0.35 ? REDEN : p.geste % 3 === 0 ? HUEFTEN : STEH;
     else if (p.geste === 1) bild = HUEFTEN;
     else if (p.geste === 2) bild = HANDY;
-    else if (p.geste === 3) bild = Math.sin((t + p.eigen) * 0.35) > 0.2 ? FOTO : STEH;
-    const m = this.echt[p.wer][bild], h = this.hilf, k = p.gross * MENSCH_GROSS;
+    else if (p.geste === 3) bild = Math.sin(e * 0.35) > 0.2 ? FOTO : STEH;
+    H.schritt(bild, dt, p.plaudert ? 0.38 : 0.6);
+    const m = this.echt[p.wer], h = this.hilf, k = p.gross * MENSCH_GROSS, S = 1 - p.gang;
     const b = 0.93 + 0.14 * (p.eigen % 1);      // ein bisschen schmaler oder breiter
-    h.position.set(p.x, 0, p.z); h.rotation.y = p.dreh; h.scale.set(k * b, k, k * b); h.updateMatrix();
-    m.setMatrixAt(m.count, h.matrix);
-    m.setColorAt(m.count, OHNE_FARBE.includes(p.wer) ? this.farbe.setRGB(1, 1, 1) : this.farbe.setHex(p.hemd));
-    m.count++;
+    h.position.set(p.x, 0, p.z); h.scale.set(k * b, k, k * b);
+    // Im Stehen: das Gewicht wandert langsam von einem Bein aufs andere, und man schaut sich ein wenig um
+    h.rotation.set(Math.sin(e * 0.8) * 0.006 * S, p.dreh + Math.sin(e * 0.31) * 0.1 * S, Math.sin(e * 0.45) * 0.012 * S, 'YXZ'); h.updateMatrix();
+    m.dazu(h.matrix, H.teile(p.takt / 6.283, p.gang, SCHRITT_BILDER), OHNE_FARBE.includes(p.wer) ? this.farbe.setRGB(1, 1, 1) : this.farbe.setHex(p.hemd));
   }
 
   // Ein neues Ziel für einen Besucher: meistens eine Tür in der Nähe, manchmal eine ganz woanders
@@ -259,7 +260,7 @@ export class Besucher {
     this.zeit += dt;
     const g = this.g, T = this.teil, t = this.zeit;
     let gesucht = false;
-    if (this.echt) for (const bilder of Object.values(this.echt)) for (const m of bilder) m.count = 0;
+    if (this.echt) for (const m of Object.values(this.echt)) m.leer();
     for (const p of this.leute) {
       if (!p.da) continue;
       // ---- Wohin? ----
@@ -291,7 +292,7 @@ export class Besucher {
       p.dreh += dw * Math.min(1, dt * (geht ? DREH_TEMPO : 2.5));
       p.gang += ((geht ? 1 : 0) - p.gang) * Math.min(1, dt * 6);                // 0 = steht, 1 = geht (weicher Übergang)
       p.takt += dt * p.tempo / (SCHRITT * p.gross) * 6.283;
-      if (this.echt) { this.zeige(p, t); continue; }      // als Mensch aus MakeHuman – das Gerüst für die einfachen Teile braucht es dann nicht
+      if (this.echt) { this.zeige(p, t, dt); continue; }      // als Mensch aus MakeHuman – das Gerüst für die einfachen Teile braucht es dann nicht
 
       // ---- Haltung: erst das Gehen, dann das Stehen, gemischt nach p.gang ----
       const G = p.gang, S = 1 - G, s = Math.sin(p.takt), c = Math.cos(p.takt), e = t + p.eigen;
@@ -344,7 +345,7 @@ export class Besucher {
         T.osch.setMatrixAt(j, b.bein.matrixWorld); T.usch.setMatrixAt(j, b.knie.matrixWorld); T.fuss.setMatrixAt(j, b.fuss.matrixWorld);
       }
     }
-    if (this.echt) { for (const bilder of Object.values(this.echt)) for (const m of bilder) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; } return; }
+    if (this.echt) { for (const m of Object.values(this.echt)) m.fertig(); return; }
     for (const m of Object.values(T)) m.instanceMatrix.needsUpdate = true;
   }
 
@@ -352,6 +353,7 @@ export class Besucher {
   weg() {
     for (const m of Object.values(this.teil)) m.geometry.dispose();
     this.teil.rumpf.material.dispose(); this.teil.rock.material.dispose();
+    for (const m of Object.values(this.echt || {})) m.weg();
     for (const m of this.echtMat || []) m.dispose();      // (die Formen und Bilder der Menschen bleiben geladen – sie werden beim nächsten Gelände wieder gebraucht)
     this.gruppe.removeFromParent();
   }

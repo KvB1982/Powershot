@@ -73,7 +73,7 @@ export function requisit(name, opts = {}) {
 
 // Kleines Shader-Stück: Stellen ohne eigene Farbe (grau) in der passenden Helligkeit bekommen die neue Farbe.
 // Haut, Haare, schwarze und weiße Teile bleiben, wie sie sind.
-function faerben(mat, farbe, abY, hell) {
+export function faerben(mat, farbe, abY, hell) {
   const u = { uFarbe: { value: new THREE.Color(farbe) }, uAbY: { value: abY }, uHell: { value: new THREE.Vector2(hell[0], hell[1]) } };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);

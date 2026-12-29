@@ -1,5 +1,6 @@
 // Powershot – Hauptprogramm: Menüs, Abläufe (Freies Spiel, Turnier, Karriere, Training), Anzeige im Spiel
 
+import { schlaegeNeu } from './mocap.js';
 import { SchlaegerEmpfang, qrMalen } from './handyschlaeger.js';
 import { GelaendeKarte } from './gelaendekarte.js';
 import * as GW from './gelaendewetter.js';
@@ -65,7 +66,7 @@ const SET_KEY = 'powershot.einstellungen.v1';
 const touchDevice = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
 const settings = Object.assign({
   control: touchDevice ? 'touch' : 'klassik', assist: 'voll', difficulty: 'mittel', length: 'kurz',
-  sound: true, volume: 0.8, umgebung: 1, voice: true, quality: 'hoch', schaerfe: 'auto', gelaende: 'reit', anlagen: 'neu', figures: 'echt',
+  sound: true, volume: 0.8, umgebung: 1, voice: true, quality: 'hoch', schaerfe: 'auto', gelaende: 'reit', anlagen: 'neu', schlaege: 'neu', figures: 'echt',
   kamera: 'aus', kameraRaum: 'mittel', kameraTauschen: false,
   spielzuege: 'aus',       // taktische Spielzüge im Match: 'aus' oder 'an'
   blick: 'tv',             // Blick auf den Platz im Match: 'tv' (wie im Fernsehen) oder 'nah' (dicht hinter dir)
@@ -119,6 +120,7 @@ game.wennShow = (side, id) => {
 };
 game.setQuality(settings.quality);
 game.setScharfAuto(settings.schaerfe !== 'fest');
+schlaegeNeu(settings.schlaege !== 'frueher');              // Schlagbewegungen aus Blender oder wie früher
 game.anlage.neuAn = settings.anlagen !== 'frueher';      // Turniergelände aus dem Blender-Bausatz oder wie früher
 game.anlage.artSetzen(settings.gelaende);      // Steuerung auf dem Turniergelände: 'reit' = wie im Reitturnier, 'frei' = mit freier Kamera
 game.blick = settings.blick;
@@ -617,6 +619,7 @@ ${optionRow('Spieltempo', 'tempo', { echt: 'Echt', schnell: 'Schnell', turbo: 'T
       `)}
     ${setGruppe('bild', '🖼️ Bild und Kamera', `${S.quality === 'hoch' ? 'Schön' : 'Schnell'} · Blick ${S.blick === 'tv' ? 'wie im Fernsehen' : 'nah'}`, `
       ${optionRow('Grafik', 'quality', { hoch: 'Schön', niedrig: 'Schnell (ältere Geräte)' })}
+      ${optionRow('Bewegungen beim Schlagen', 'schlaege', { neu: 'Neu gebaut', frueher: 'Wie früher' })}
       ${optionRow('Bildschärfe', 'schaerfe', { auto: 'Automatisch', fest: 'Immer voll' })}
       <p class="dim" style="margin:6px 0 0;font-size:13px">„Automatisch“: Wenn das Bild ruckelt (zum Beispiel auf einem großen Turniergelände), malt das Spiel
         etwas weniger scharf und läuft dafür flüssig. Läuft es wieder gut, wird es von selbst wieder schärfer.</p>
@@ -662,6 +665,7 @@ actions.set = (v, el) => {
   game.setQuality(settings.quality);
   game.setScharfAuto(settings.schaerfe !== 'fest');
   game.anlage.neuAn = settings.anlagen !== 'frueher';
+  schlaegeNeu(settings.schlaege !== 'frueher');
   game.anlage.artSetzen(settings.gelaende);
   if (game.anlage.an) anlageZeigen();
   game.blick = settings.blick;

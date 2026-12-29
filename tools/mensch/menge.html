@@ -33,6 +33,23 @@
       ['hueften', { hR: [0.0, 0.21, 0.99], hL: [0.0, -0.21, 0.99], eR: [-0.4, 1, 0], eL: [-0.4, -1, 0], fR: [0, 0.14, 0.09], fL: [0, -0.14, 0.09] }],
       ['reden', { hR: [0.3, 0.2, 1.12], eR: [-0.2, 1, -0.6], blick: [1, 0.1, 0] }],
     ];
+    // Ballkinder und Linienrichter: eigene Haltungen und Farben. shirt GRAU = das Hemd färbt später das Spiel in der Farbe des Turniers.
+    const GRAU = 0xb4b4b4, breit = { fR: [0, 0.14, 0.09], fL: [0, -0.14, 0.09] };
+    const LEUTE = {
+      ballkind: { hoch: 1.5, gang: 'sprint', tempo: 3.49, weg: 2.789, look: { skin: 0xe8be9a, hair: 0x4a3423, shirt: GRAU, shorts: 0x1c2a4a, band: GRAU }, haltungen: [
+        ['steh', { hR: [-0.15, 0.05, 0.9], hL: [-0.15, -0.05, 0.9], eR: [-0.5, 1, 0], eL: [-0.5, -1, 0], fR: [0, 0.1, 0.09], fL: [0, -0.1, 0.09] }],
+        ['hocke', { hip: [-0.12, 0, 0.42], auf: [0.5, 0, 0.88], hR: [0.36, 0.13, 0.5], hL: [0.36, -0.13, 0.5], eR: [-0.2, 1, -0.4], eL: [-0.2, -1, -0.4], fR: [0.12, 0.12, 0.09], fL: [-0.3, -0.12, 0.13], kR: [1, 0.2, 0.3], kL: [1, -0.15, -0.6], blick: [1, 0, 0.05] }],
+        ['bereit', { hip: [-0.16, 0, 0.8], auf: [0.5, 0, 0.88], hR: [0.18, 0.2, 0.62], hL: [0.18, -0.2, 0.62], eR: [-0.2, 1, 0.2], eL: [-0.2, -1, 0.2], fR: [0.06, 0.2, 0.09], fL: [-0.06, -0.2, 0.09], kR: [1, 0.2, 0.1], kL: [1, -0.2, 0.1], blick: [1, 0, 0] }],
+        ['aufheben', { hip: [-0.22, 0, 0.6], auf: [0.85, 0, 0.5], hR: [0.42, 0.06, 0.1], hL: [0.12, -0.24, 0.5], eR: [-0.2, 1, 0.2], eL: [-0.2, -1, 0.2], fR: [0.16, 0.12, 0.09], fL: [-0.26, -0.12, 0.12], kR: [1, 0.2, 0.2], kL: [1, -0.2, 0], blick: [0.7, 0, -0.7] }],
+      ] },
+      linienrichter: { hoch: 1.55, gang: 'walk', tempo: 1.04, weg: 1.353, look: { skin: 0xdcae8a, hair: 0x8a8a86, shirt: 0x1f2d4f, shorts: 0xcbb994, band: 0x1f2d4f }, haltungen: [
+        ['steh', { hR: [-0.15, 0.05, 0.9], hL: [-0.15, -0.05, 0.9], eR: [-0.5, 1, 0], eL: [-0.5, -1, 0], ...breit }],
+        ['bereit', { hip: [-0.2, 0, 0.84], auf: [0.62, 0, 0.78], hR: [0.13, 0.27, 0.53], hL: [0.13, -0.27, 0.53], eR: [0, 1, 0.3], eL: [0, -1, 0.3], fR: [0, 0.27, 0.09], fL: [0, -0.27, 0.09], kR: [1, 0.25, 0.1], kL: [1, -0.25, 0.1], blick: [1, 0, -0.08] }],
+        ['ausR', { hR: [0.12, 0.74, 1.46], hL: [0.02, -0.2, 0.82], eR: [-0.2, 0.4, -1], eL: [-0.6, -0.6, 0], ...breit, blick: [1, 0, 0.02] }],
+        ['ausL', { hL: [0.12, -0.74, 1.46], hR: [0.02, 0.2, 0.82], eL: [-0.2, -0.4, -1], eR: [-0.6, 0.6, 0], ...breit, blick: [1, 0, 0.02] }],
+        ['gut', { hip: [-0.1, 0, 0.88], auf: [0.4, 0, 0.92], hR: [0.36, 0.09, 0.72], hL: [0.36, -0.09, 0.72], eR: [-0.3, 1, 0], eL: [-0.3, -1, 0], ...breit, blick: [1, 0, -0.1] }],
+      ] },
+    };
     const wunsch = new URLSearchParams(location.search), wer = wunsch.get('wer') || 'b1';
     const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('bild'), antialias: true });
     const szene = new THREE.Scene(); szene.background = new THREE.Color(0x20304f);
@@ -42,7 +59,8 @@
 
     await Promise.all([loadFigure(), loadGang()]);
     await ladeMenschAls('statist', `tools/mensch/statisten/klein/${wer}.glb`);
-    const av = new Avatar({ model: 'statist', skin: 0xad8068 }, 0, 1, true);
+    const LEUT = LEUTE[wer], TEMPO = LEUT ? LEUT.tempo : GEH_TEMPO, WEG = LEUT ? LEUT.weg : GEH_WEG;
+    const av = new Avatar({ model: 'statist', skin: 0xad8068, shoes: 0xffffff }, 0, 1, true);
     let figur = null; av.group.traverse((o) => { if (o.isSkinnedMesh) figur = o; else if (o.isMesh) o.visible = false; });
     const g = figur.geometry, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, I = g.attributes.skinIndex, W = g.attributes.skinWeight, n = P.count;
 
@@ -65,18 +83,37 @@
     }
     const bilder = [];
     // ---- Gehen: erst ein paar Schritte einlaufen, dann genau einen Doppelschritt in acht Bildern festhalten
-    const st = { x: 0, z: 0, vx: 0, vz: GEH_TEMPO, walk: true }, dt = GEH_WEG / GEH_TEMPO / SCHRITT_BILDER / 12;
+    const st = { x: 0, z: 0, vx: 0, vz: TEMPO, walk: true, ohneSchlaeger: !!LEUT }, dt = WEG / TEMPO / SCHRITT_BILDER / 12;
     for (let i = 0; i < SCHRITT_BILDER * 12 * 3; i++) av.update(dt, st);
     for (let b = 0; b < SCHRITT_BILDER; b++) { bilder.push(['geh' + b, backen()]); for (let i = 0; i < 12; i++) av.update(dt, st); }
     // ---- Stehen und die kleinen Gesten
-    for (const [name, pose] of HALTUNGEN) { av.stelle(gelenke({ hip: [0, 0, 0.93], ...pose }), { faust: 0.3 }); bilder.push([name, backen()]); }
+    for (const [name, pose] of LEUT ? LEUT.haltungen : HALTUNGEN) { av.stelle(gelenke({ hip: [0, 0, 0.93], ...pose }), { faust: 0.3 }); bilder.push([name, backen()]); }
 
     // ---- Das Bild: Die Farben sind schon fertig (tools/mensch/mensch.py, "bunt" und "farben"); nur die Schuhe sind noch grau und werden weiß
-    const BW = 512, BH = 256, cv = document.createElement('canvas'); cv.width = BW; cv.height = BH;
+    const BW = LEUT ? 1024 : 512, BH = BW / 2, cv = document.createElement('canvas'); cv.width = BW; cv.height = BH;
     const cx = cv.getContext('2d'); cx.drawImage(figur.material.map.image, 0, 0, BW, BH);
     const dat = cx.getImageData(0, 0, BW, BH), d = dat.data;
-    for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
+    // Ballkind, Linienrichter: dieselbe Rechnung wie der Farb-Shader in js/figur.js (materialMensch), einmal für jeden Bildpunkt
+    if (LEUT) {
+      const rgb = (hex) => [(hex >> 16 & 255) / 255, (hex >> 8 & 255) / 255, (hex & 255) / 255], L = LEUT.look, REF = rgb(0xad8068), haut = rgb(L.skin).map((c, k) => c / REF[k]);
+      const hemd = rgb(L.shirt), hose = rgb(L.shorts), haar = rgb(L.hair), band = rgb(L.band);
+      for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
+        const fx = (x + 0.5) / BW, fy = 1 - (y + 0.5) / BH, o = (y * BW + x) * 4; let f = null;
+        if (fx < 0.5) f = haut;
+        else if (fy >= 0.5) f = (fx <= 0.75 ? hemd : hose).map((c) => c / 0.68);
+        else if (fx < 0.75) f = haar.map((c) => c / 0.68 * 1.6);
+        else if (fy >= 0.25 && fx < 0.875) f = [1 / 0.68, 1 / 0.68, 1 / 0.68];
+        else if (fy < 0.125 && fx >= 0.8125 && fx < 0.875) f = haar.map((c) => c / 0.68 * 1.2);
+        else if (fy >= 0.125 && !(fy < 0.25 && fx >= 0.875)) f = band.map((c) => c / 0.68);
+        if (f) for (let k = 0; k < 3; k++) d[o + k] = Math.min(255, d[o + k] * f[k]);
+      }
+      // auf die gewünschte Größe bringen und auf den Boden stellen
+      const mal = LEUT.hoch / 1.78;
+      for (const [name, b] of bilder) { let tief = 0; if (!name.startsWith('geh')) { tief = 1e9; for (let i = 1; i < b.pos.length; i += 3) tief = Math.min(tief, b.pos[i]); } for (let i = 0; i < b.pos.length; i++) b.pos[i] = (b.pos[i] - (i % 3 === 1 ? tief : 0)) * mal; }
+    } else for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
       const fx = (x + 0.5) / BW, fy = 1 - (y + 0.5) / BH, o = (y * BW + x) * 4;
+      // Die langen blonden Haare der Vorlage laufen nach unten in Schwarz aus – im Spiel sah das aus wie angebrannt. Dunkle Stellen werden dunkelblond.
+      if (wer === 'b4' && fx >= 0.5 && fx < 0.75 && fy < 0.5 && d[o] < 150) { const h = 0.62 + 0.38 * d[o] / 150; d[o] = 172 * h; d[o + 1] = 134 * h; d[o + 2] = 74 * h; }
       if (fx >= 0.75 && fx < 0.875 && fy >= 0.25 && fy < 0.5) for (let k = 0; k < 3; k++) d[o + k] = Math.min(255, d[o + k] / 0.68);
     }
     cx.putImageData(dat, 0, 0);

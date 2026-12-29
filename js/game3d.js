@@ -44,6 +44,7 @@ const SCHWEIF_AB = 15, SCHWEIF_VOLL = 40;   // Schweif hinter dem Ball: ab diese
 const SCHWEIF_BREIT = 0.075;                // so breit ist der Schweif direkt am Ball (Meter)
 const WUCHT_AB = 29, WUCHT_VOLL = 47;       // harter Schlag: ab diesem Tempo (m/s) gibt es Blitz und Ruck, ab dem zweiten in voller Stärke
 const RUCK = 0.2, RUCK_ZEIT = 0.25;         // Kamera-Ruck: so weit wackelt sie höchstens (Meter) und so lange (Sekunden)
+const BALL_RUECK = 1.1, BALL_ZEIT = 0.16;     // so weit darf der Ball im Bild zum Schläger rücken (Meter) und so schnell ist er wieder auf seiner Bahn
 const BLITZ_ZEIT = 0.22;                    // so lange sieht man den Ring am Treffpunkt (Sekunden)
 const BREMS_AB = 4.0;        // ab diesem Tempo (Meter pro Sekunde) quietscht es beim scharfen Abbremsen
 
@@ -389,12 +390,14 @@ export class Game3D {
       toss(side, k) { self.tossK[side] = k; },
       prell() { snd.bounce(3, self.venue ? self.venue.surface : 'hard'); },      // Ball prellen vor dem Aufschlag
       swing(side, kind, y, type) {
-        self.tossK[side] = 0; self.avatars[side].swing(kind, y, type);
+        self.tossK[side] = 0; self.avatars[side].swing(kind, y, type, self.match && self.match.ball && self.match.ball.pos);
+        if (self.match) self.amSchlaeger = { side, t: 0, d: null };
         // Show-Schlag? Dann erfährt es das Spiel (app.js zeigt den Namen an)
         const show = self.avatars[side].a.show;
         if (show && self.wennShow) self.wennShow(side, show);
       },
       hit(h) {
+        const andere = self.avatars[1 - h.side]; if (andere) andere.splitStep();
         if (self.match && self.match.mode === 'match') snd.mitfiebern(self.match.rally);      // langer Ballwechsel: das Publikum staunt mit
         snd.hit(clamp((h.speed - 8) / 40, 0.2, 1), h.type);      // die Schlagart bestimmt, welche Aufnahme kommt
         if (h.type === 'serve') call('serveSpeed', Math.round(h.speed * 3.6), h.side, h.art);
@@ -403,6 +406,7 @@ export class Game3D {
         snd.setCrowd(0.02);
       },
       bounce(b) {
+        if (self.stadium.helfer) self.stadium.helfer.aufprall(b);
         if (!b.wall) snd.bounce(b.speed, self.venue ? self.venue.surface : 'hard');
         if (b.n === 1 && !b.wall) {
           const m = self.marks[self.markI++ % self.marks.length];
@@ -431,6 +435,7 @@ export class Game3D {
         snd.ooh();
       },
       point(info) {
+        if (self.stadium.helfer) self.stadium.helfer.punkt(self.match.ball.pos, self.match.netHit);
         if (self.match.cfg.lernen) {
           // Spielzug-Training: Hier zählt nicht der Punkt, sondern ob der Spielzug geklappt hat
           const gut = self.match.punktGeschafft, tr = self.match.training;
@@ -515,7 +520,7 @@ export class Game3D {
       mk.material.opacity = clamp(mk.userData.life / 1.2, 0, 0.8);
       if (mk.userData.life <= 0) mk.visible = false;
     }
-    this.stadium.update(dt);
+    this.stadium.update(dt, m ? m.state : '');
     if (this.pokal) this.pokalZeichnen(dt);          // zuerst der kleine Pokal, danach übermalt das Stadion das ganze Bild
     if (this.figur) this.figurZeichnen(dt);
     this.renderer.render(this.scene, this.camera);
@@ -611,6 +616,7 @@ export class Game3D {
         st.stroke = 'sv';
         st.serveK = m.state === 'toss' ? this.tossK[i] : 0;
         st.serveT = TOSS_TIME;
+        if (m.state === 'toss') { st.tHit = Math.max(0, TOSS_TIME - m.tossT); st.treff = m.tossPos ? m.tossPos(p, TOSS_TIME) : m.wurfOrt ? m.wurfOrt(TOSS_TIME) : null; }
         if (m.state === 'serveReady' && m.prellK != null) st.prellK = m.prellK;      // der Ball wird gerade geprellt
       } else if (vonUnten) {
         // Aufschlag von unten: ausholen wie zu einem Vorhand-Slice, der Ball fällt aus der Hand
@@ -620,6 +626,7 @@ export class Game3D {
         // Wann und wie hoch kommt der Ball? Danach richten sich Ausholen und Schwung.
         st.tHit = p.plan.t - m.sinceHit;
         st.planY = p.plan.y;
+        if (p.plan.x !== undefined && p.plan.lack < 0.6) st.treff = p.plan;      // dort trifft der Schläger den Ball
         st.volley = p.plan.b === 0;
         // Spielsituation für die Wahl des Schlags: steht der Spieler im Feld (Angriff) oder kommt er kaum an den Ball (Abwehr)?
         st.inside = Math.abs(p.plan.sz) < C.L - 1.5;
@@ -643,6 +650,19 @@ export class Game3D {
       if (m.state === 'serveReady' && m.prellK != null) this.ball.position.y = 0.033 + (h.y - 0.04 - 0.033) * m.prellK;
     } else {
       this.ball.position.set(b.x, b.y, b.z);
+      // Das Match schlägt den Ball manchmal ein paar Bilder früher, als die Bespannung ihn erreicht. Im Bild startet er deshalb
+      // genau am Schläger und gleitet in einem Augenblick auf seine echte Bahn (die Flugbahn im Match bleibt, wie sie ist).
+      const s = this.amSchlaeger;
+      if (s) {
+        const av = this.avatars[s.side];
+        if (!s.d && av) {
+          s.d = av.bespannung(new THREE.Vector3()).sub(m.ball.pos);
+          if (s.d.length() > BALL_RUECK) s.d.setLength(BALL_RUECK);
+        }
+        const u = 1 - s.t / BALL_ZEIT;
+        if (u <= 0 || !s.d) this.amSchlaeger = null; else this.ball.position.addScaledVector(s.d, u);
+        s.t += dt;
+      }
     }
     this.ball.visible = m.state !== 'intro';
     this.blob.visible = this.ball.visible;

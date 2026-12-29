@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { figureReady, makeFigure, REST, BONES, HAND, restFor } from './figur.js';
 import { requisit } from './requisiten.js';
-import { mocapClip, mocapFrame, mocapLoop, mocapLauf, mocapStufe, mocapWeg, mocapMix, mocapGang, mocapRunde } from './mocap.js';
+import { mocapClip, mocapEigen, mocapFrame, mocapLoop, mocapLauf, mocapStufe, mocapWeg, mocapMix, mocapGang, mocapRunde } from './mocap.js';
 import { SHOW, showFuer } from './showschlaege.js';
 import { JUBEL, pose as namedPose, mixPose, strokePose, prepPose, strokeName, strokeFamily, strokeStart, strokeEnd } from './posen.js';
 
@@ -336,6 +336,20 @@ function stringTexture() {
   return stringTex;
 }
 
+// --- Der Schläger soll den Ball im Bild auch wirklich treffen ---
+// Das Match rechnet nur mit einem Punkt für den Spieler. Damit die Bespannung im Moment des Treffens am Ball ist,
+// macht die Figur auf den letzten Metern noch kleine Schritte (höchstens SCHRITT_MAX), den Rest gleicht der Arm aus.
+const SWEET = 0.46;           // von der Faust bis zur Mitte der Bespannung (Meter)
+const SCHRITT_AB = 0.75;      // so viele Sekunden vor dem Treffen beginnt sie, sich zurechtzustellen
+const SCHRITT_MAX = 0.95, SCHRITT_TEMPO = 2.6, ARM_MAX = 0.32;
+// Wo ist die Mitte der Bespannung beim Treffen? (einmal je Bewegung ausgerechnet, [vor, seite, hoch])
+function trefferVon(clip) {
+  if (!clip.sweet) { const m = mocapFrame(clip, 0); clip.sweet = add3(m.handR, m.d, SWEET); }
+  return clip.sweet;
+}
+// Split-Step: Schlägt der andere, hüpft man kurz und landet breit auf den Fußballen – dann kommt man in jede Richtung los.
+const SPLIT = { dauer: 0.46, hoch: 0.075, tief: 0.07, breit: 0.07 };
+
 export class Avatar {
   // look: { skin, hair, shirt, shorts, head:'none'|'cap'|'band', shoes, racket }
   // real = true: das realistische Modell benutzen (wenn es geladen ist)
@@ -473,7 +487,8 @@ export class Avatar {
   }
 
   // Schlagbewegung starten (im Moment des Treffens): kind = 'fh' | 'bh' | 'sv', type = Art des Schlags
-  swing(kind, contactY = 0.95, type = 'drive') {
+  // ort = wo der Ball in diesem Moment ist (Welt), damit der Schläger dort ist
+  swing(kind, contactY = 0.95, type = 'drive', ort = null) {
     const a = this.a;
     // Passt der Schwung, der schon läuft, zur Schlagart? Dann bleibt es bei dieser Variante.
     const base = strokeName(kind, type);
@@ -483,6 +498,10 @@ export class Avatar {
     a.t = a.pre !== null && a.art === name ? Math.max(a.pre, -0.3) : -0.05;
     a.swing = name;
     a.contactY = contactY;
+    // War der Treffpunkt schon bekannt, bleibt der Arm dabei (sonst würde er im letzten Moment zucken)
+    const plan = a.treffPlan, nah = plan && ort && Math.hypot(plan.x - ort.x, plan.y - ort.y, plan.z - ort.z) < 1.2;
+    a.treff = nah ? plan : ort ? { x: ort.x, y: ort.y, z: ort.z } : null;
+    a.treffPlan = null;
     a.pre = null;
     a.mood = null;
   }
@@ -500,7 +519,8 @@ export class Avatar {
     if (a.show) return name;
     const attack = y > HIGH_BALL || sit.inside, defend = y < LOW_BALL || sit.defend;
     if (name === 'fh_ts') {
-      if (this.clipFor('fh_at') && a.rnd < (attack && !defend ? 0.75 : 0.12)) return 'fh_at';
+      const at = this.clipFor('fh_at');
+      if (at && !(at.blender && y < 0.8) && a.rnd < (attack && !defend ? 0.75 : 0.12)) return 'fh_at';
     } else if (name === 'bh_ts' && this.bh === 2) {
       if (this.clipFor('bh_df') && defend && a.rnd < 0.8) return 'bh_df';
       if (this.clipFor('bh_at') && a.rnd2 < (attack && !defend ? 0.75 : 0.1)) return 'bh_at';
@@ -514,8 +534,35 @@ export class Avatar {
     if (!this.real) return null;
     // Läuft gerade ein Show-Schlag, ersetzt seine Aufnahme die normale Bewegung
     if (this.a.show && name === this.a.showBasis) return mocapClip(SHOW[this.a.show].clip);
-    if (this.bh === 1 && strokeFamily(name) === 'bh_ts') return mocapClip('bh_sl');
+    if (this.bh === 1 && strokeFamily(name) === 'bh_ts') return mocapEigen('bh_sl') || mocapClip('bh_eh');
     return mocapClip(name);
+  }
+
+  // Wo ist gerade die Mitte der Bespannung? (Welt)
+  bespannung(out) { const r = this.m.racket; return out.set(0, SWEET + 0.027, 0).applyQuaternion(r.quaternion).add(r.position); }
+
+  // Der andere hat gerade geschlagen: kurz hüpfen
+  splitStep() { if (!(this.a.split >= 0)) this.a.split = 0; }
+
+  // Kleine Schritte zum Treffpunkt. Verschiebt die Figur im Bild (nicht im Match) und gibt den neuen Zustand zurück.
+  zurechtstellen(dt, st) {
+    const a = this.a, d = this.d, G = this.gross, off = a.off || (a.off = [0, 0]);
+    let vx = 0, vz = 0;
+    const clip = a.swing ? this.clipFor(a.swing) : this.clipFor(a.pre !== null || st.tHit != null ? a.art : 'fh_ts');
+    if (clip && clip.d !== null && !a.swing && st.treff && st.tHit != null && st.tHit < SCHRITT_AB) {
+      const S = trefferVon(clip), art = strokeFamily(a.art);
+      if (art === 'sv' || art === 'sm' || (st.stroke === 'fh') === art.startsWith('fh')) {
+        let zx = st.treff.x - G * d * this.hand * S[1] - st.x, zz = st.treff.z + G * d * S[0] - st.z;
+        const l = Math.hypot(zx, zz); if (l > SCHRITT_MAX) { zx *= SCHRITT_MAX / l; zz *= SCHRITT_MAX / l; }
+        const t = Math.max(dt, st.tHit); vx = (zx - off[0]) / t; vz = (zz - off[1]) / t;
+        const v = Math.hypot(vx, vz); if (v > SCHRITT_TEMPO) { vx *= SCHRITT_TEMPO / v; vz *= SCHRITT_TEMPO / v; }
+      }
+    } else if (!a.swing || a.t > 0.18) {
+      // danach langsam wieder dorthin, wo das Match den Spieler sieht
+      const l = Math.hypot(off[0], off[1]), v = Math.min(1.3, l * 3); if (l > 0.002) { vx = -off[0] / l * v; vz = -off[1] / l * v; }
+    }
+    off[0] += vx * dt; off[1] += vz * dt;
+    return { ...st, x: st.x + off[0], z: st.z + off[1], vx: (st.vx || 0) + vx, vz: (st.vz || 0) + vz };
   }
 
   // Welche Pose gilt gerade? Gibt auch zurück, aus welcher Bewegung sie stammt (für das Überblenden).
@@ -599,6 +646,8 @@ export class Avatar {
   update(dt, st) {
     const a = this.a, d = this.d, hand = this.hand;
     a.time += dt;
+    if (!a.swing) a.treffPlan = st.treff && st.tHit < 0.2 ? { x: st.treff.x, y: st.treff.y, z: st.treff.z } : null;
+    if (this.real && !st.walk && mocapClip('fh_ts')) st = this.zurechtstellen(dt, st); else if (a.off) a.off = null;
     this.pos.x = st.x; this.pos.z = st.z;
 
     // Laufen
@@ -630,9 +679,16 @@ export class Avatar {
     // (st.face: Bei der Siegerehrung und auf der Turnieranlage sagt das Spiel selbst, wohin die Figur schaut –
     //  im Stehen, und mit st.faceFest auch im Laufen.)
     const faceTo = st.face != null && (!moving || st.faceFest) ? st.face : !st.walk ? 0 : moving ? Math.atan2(st.vx * d, -st.vz * d) : a.walked ? Math.atan2(-Math.sign(st.x || -1) * d, 0.5) : (a.face || 0);
-    let turn = faceTo - (a.face || 0);
+    // Sprint zum Ball: Wer weit laufen muss, dreht sich in die Laufrichtung und rennt richtig – erst kurz vor dem Schlag schaut er wieder zum Netz.
+    let zumBall = 0;
+    if (!st.walk && st.face == null && leiter && !a.swing && !(st.tHit != null && st.tHit < 0.55) && st.serveK == null) {
+      const w = Math.atan2(st.vx * d, -st.vz * d);
+      if (Math.abs(w) < 2.1) zumBall = w * 0.85 * smooth((sp - 2.8) / 1.4);
+    }
+    let turn = (zumBall || faceTo) - (a.face || 0);
     turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-    a.face = (a.face || 0) + turn * Math.min(1, dt * 6);
+    a.face = (a.face || 0) + turn * Math.min(1, dt * (st.walk ? 6 : 10));
+    a.sprintK = clamp((a.sprintK || 0) + (Math.abs(zumBall) > 0.3 || (sp > 3.4 && !a.swing && !(st.tHit != null && st.tHit < 0.55) && !st.walk && st.vz * d < -2) ? dt / 0.25 : -dt / 0.18), 0, 1);
     const cf = Math.cos(a.face), sf = Math.sin(a.face);
     if (moving) {
       // Laufrichtung aus Sicht der Figur: [vor, seite]
@@ -642,7 +698,9 @@ export class Avatar {
     }
     a.amp = (a.amp || 0) + ((moving ? stepLen / 2 : 0) - (a.amp || 0)) * Math.min(1, dt * 10);
     a.run += (clamp(sp / 3.2, 0, 1) - a.run) * Math.min(1, dt * 10);
-    a.legK = (a.legK || 0) + (smooth((sp - 0.6) / 1.4) - (a.legK || 0)) * Math.min(1, dt * 8);
+    // (Rund um den Treffpunkt stehen die Beine eher in der Schlagstellung, auch wenn die Figur noch etwas in Bewegung ist.)
+    const imSchlag = this.real && ((a.swing && a.t < 0.3) || (a.pre !== null && a.pre > -0.3)) ? 1 : 0;
+    a.legK = (a.legK || 0) + (smooth((sp - 0.6 - 0.8 * imSchlag) / (1.4 + 0.8 * imSchlag)) - (a.legK || 0)) * Math.min(1, dt * 8);
     // --- Beine im Ballwechsel aus Aufnahmen: Wohin läuft die Figur gerade (von ihr aus gesehen)? ---
     let bein = null, beinW = 0;
     const seitR = leiter ? mocapClip('seit_r') : null, seitL = leiter ? mocapClip('seit_l') : null;
@@ -795,6 +853,7 @@ export class Avatar {
     const mName = a.swing || (a.pre !== null ? a.art : null), mT = a.swing ? a.t : a.pre;
     const clip = mName ? this.clipFor(mName) : null;
     const mOn = clip && mT >= clip.t0 && mT <= clip.tEnd - 0.3;
+    let zumTreffer = null, versatz = [0, 0, 0];
     if (mOn) {
       let m = mocapFrame(clip, mT);
       if (clip.ik) {
@@ -808,16 +867,7 @@ export class Avatar {
       if (a.mClip && a.mClip !== clip && a.mw > 0.05 && a.mf) { a.mFrom = a.mf; a.mx = 0; }
       a.mClip = clip; a.mName = mName; a.mT = mT;
       // Die Aufnahme trifft den Ball immer auf derselben Höhe – die Hand geht rund um den Treffpunkt zur echten Ballhöhe
-      if (mName !== 'sv' && mName !== 'sm') {
-        const ballY = a.swing ? a.contactY : (st.planY ?? clip.hitY);
-        const dy = clamp(ballY - clip.hitY, -0.45, 0.45) * Math.exp(-((mT / 0.22) ** 2));
-        if (Math.abs(dy) > 0.01) {
-          const bend = sub(m.elR, m.shR);
-          m.handR = limitReach(m.shR, [m.handR[0], m.handR[1], m.handR[2] + dy], dm.reach);
-          m.elR = ik(m.shR, m.handR, dm.upper, dm.fore, bend);
-          if (clip.two) { const bl = sub(m.elL, m.shL); m.handL = limitReach(m.shL, [m.handL[0], m.handL[1], m.handL[2] + dy], dm.reach); m.elL = ik(m.shL, m.handL, dm.upper, dm.fore, bl); }
-        }
-      }
+      zumTreffer = { clip, mT, ueber: mName === 'sv' || mName === 'sm' };
       if (a.mx < 1 && a.mFrom) {
         a.mx = Math.min(1, a.mx + dt / 0.16);
         const u = smooth(a.mx), from = a.mFrom, out = {};
@@ -871,6 +921,14 @@ export class Avatar {
       }
       layers.push([schlaegerArm(m), gehK, false, true]);
     }
+    // Sprint zum Ball: Oberkörper und freier Arm rennen mit, der Schlägerarm bleibt vor dem Körper, der Schlägerkopf oben
+    const spK = leiter ? smooth(a.sprintK) * a.legK * (1 - walkK) * (1 - smooth(a.prep)) * (1 - mw) * (1 - smooth(a.moodK)) : 0;
+    if (spK > 0.001) {
+      const m = mocapLauf(leiter, a.step, a.laufK), r = sub(m.handR, m.shR);
+      m.handR = limitReach(m.shR, add3(m.shR, [0.30 + (r[0] - 0.1) * 0.45, 0.06, -0.34 + r[0] * 0.15]), dm.reach);
+      m.elR = ik(m.shR, m.handR, dm.upper, dm.fore, [-1, 0.5, -0.4]);
+      layers.push([m, spK, false, true]);
+    }
     // Stehen (an der Bank, auf dem Gelände): eine Aufnahme vom lockeren Dastehen und Atmen
     const steh = gang && stehK > 0.001 ? mocapClip('steh') : null;
     if (steh) layers.push([schlaegerArm(mocapRunde(steh, a.time + a.rnd * 9)), stehK * (1 - smooth(a.moodK)), false, true]);
@@ -879,6 +937,7 @@ export class Avatar {
       // (Sonst würde die Figur mit den Beinen der Aufnahme über den Platz rutschen.) Die Geh-Aufnahme bringt ihre Beine selbst mit.
       const wl = gehen ? w : w * (1 - a.legK);
       const hipNew = mix3(hipMid, m.hip, wl);
+      if (head) versatz = sub(hipNew, m.hip);        // so weit ist die Figur gegenüber der Aufnahme verschoben (z. B. im Laufen)
       const up = (q) => [hipNew[0] + q[0] - m.hip[0], hipNew[1] + q[1] - m.hip[1], hipNew[2] + q[2] - m.hip[2]];
       const L = (p, q) => mix3(p, up(q), w), B = (p, q) => mix3(p, q, wl), K = (x, y) => x + (y - x) * wl;
       hipMid = hipNew; neck = L(neck, m.neck); headP = L(headP, [m.head[0], m.head[1], m.head[2] + 0.08]);
@@ -901,6 +960,45 @@ export class Avatar {
         }
       }
     }
+    // --- Der Schläger an den Ball: Ist der genaue Ort bekannt, gleicht der Arm das letzte Stück aus ---
+    a.tief = 0;
+    if (zumTreffer && mw > 0.01) {
+      const { clip, mT, ueber } = zumTreffer, S = add3(trefferVon(clip), versatz), ort = a.swing ? a.treff : st.treff, G0 = this.gross;
+      let fehlt = null;
+      if (ort && !clip.ik && Math.abs(mT) < 0.6) {
+        const wx = (ort.x - this.pos.x) * d / G0, wz = (this.pos.z - ort.z) * d / G0;       // Welt → Figur (auch wenn sie noch etwas gedreht ist)
+        fehlt = [wz * cf + wx * sf - S[0], (wx * cf - wz * sf) * hand - S[1], ort.y / G0 - S[2]];
+      } else if (!ueber) fehlt = [0, 0, (a.swing ? a.contactY : (st.planY ?? clip.hitY)) - clip.hitY];
+      if (fehlt) {
+        const g = mw * Math.exp(-((mT / (mT < 0 ? 0.2 : 0.15)) ** 2)), quer = Math.hypot(fehlt[0], fehlt[1]), k = quer > ARM_MAX ? ARM_MAX / quer : 1;
+        let dv = fehlt[0] * k * g, ds = fehlt[1] * k * g, dy = clamp(fehlt[2], ueber ? -0.25 : -0.6, ueber ? 0.25 : 0.5) * g;
+        // Tiefer Ball: Der ganze Körper geht mit in die Knie. Hoher Ball: ein wenig strecken. (ausgeführt unten bei „heb“)
+        a.tief = clamp(dy * 0.45, ueber ? 0 : -0.2, 0.06);
+        dy -= a.tief;
+        const bend = sub(elR, shR);
+        handR = limitReach(shR, [handR[0] + dv, handR[1] + ds, handR[2] + dy], dm.reach);
+        elR = ik(shR, handR, dm.upper, dm.fore, bend);
+        if (clip.two) { const bl = sub(elL, shL); handL = limitReach(shL, [handL[0] + dv, handL[1] + ds, handL[2] + dy], dm.reach); elL = ik(shL, handL, dm.upper, dm.fore, bl); }
+      }
+    }
+    // --- Split-Step und tiefe Bälle: Der ganze Körper geht hoch oder runter, die Knie werden neu ausgerechnet ---
+    let heb = a.tief, luft = 0, breiter = 0;
+    if (a.split >= 0) {
+      a.split += dt;
+      const u = a.split / SPLIT.dauer, k = (1 - walkK) * (a.swing || sp > 3 ? 0 : 1);
+      if (u >= 1) a.split = -1;
+      else if (u < 0.2) heb -= SPLIT.tief * 0.5 * Math.sin(u / 0.2 * Math.PI) * k;
+      else if (u < 0.62) { luft = SPLIT.hoch * Math.sin((u - 0.2) / 0.42 * Math.PI) * k; heb += luft; breiter = SPLIT.breit * smooth((u - 0.2) / 0.42) * k; }
+      else { const v = (u - 0.62) / 0.38; heb -= SPLIT.tief * Math.sin(v * Math.PI) * k; breiter = SPLIT.breit * (1 - smooth(v)) * k; }
+    }
+    if (Math.abs(heb) + luft + breiter > 0.001) {
+      const z = (q, h) => [q[0], q[1], q[2] + h], fr = [footR[0], footR[1] + breiter, footR[2] + luft], fl = [footL[0], footL[1] - breiter, footL[2] + luft];
+      const kr = sub(kneeR, hipR), kl = sub(kneeL, hipL);
+      hipMid = z(hipMid, heb); neck = z(neck, heb); headP = z(headP, heb); shR = z(shR, heb); shL = z(shL, heb); elR = z(elR, heb); elL = z(elL, heb); handR = z(handR, heb); handL = z(handL, heb);
+      hipR = z(hipR, heb); hipL = z(hipL, heb);
+      footR = limitReach(hipR, fr, dm.thigh + dm.shin - 0.004); footL = limitReach(hipL, fl, dm.thigh + dm.shin - 0.004);
+      kneeR = ik(hipR, footR, dm.thigh, dm.shin, kr); kneeL = ik(hipL, footL, dm.thigh, dm.shin, kl);
+    }
     // Die Ebene, in der sich Arm und Bein beugen, ergibt sich aus Ellbogen und Knie
     const armBendR = add3(sub(elR, shR), ARM_BEND, 0.02), armBendL = add3(sub(elL, shL), mirror(ARM_BEND), 0.02);
     const kneeBendR = add3(sub(kneeR, hipR), KNEE_BEND, 0.02), kneeBendL = add3(sub(kneeL, hipL), KNEE_BEND, 0.02);
@@ -915,6 +1013,7 @@ export class Avatar {
     const M = this.m;
     let yaw = 0;
     if (st.ball) yaw = clamp(Math.atan2((st.ball.x - px) * d, Math.abs(st.ball.z - pz) + 2), -0.7, 0.7);
+    if (!st.walk && st.ball) yaw = clamp(yaw - a.face, -1.1, 1.1);      // (dreht sich der Körper beim Sprint weg, bleibt der Blick am Ball)
     // Beim Seitenwechsel schaut niemand dem Ball nach: Der Kopf schaut geradeaus und sieht sich gemütlich etwas um.
     yaw = yaw * (1 - walkK) + Math.sin(a.time * 0.6 + a.rnd * 6) * 0.22 * walkK;
     // Schläger: wohin der Griff zeigt (Y) und wohin die Bespannung schaut (Z)

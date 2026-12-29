@@ -1,5 +1,6 @@
 // Powershot – das Stadion: Platz, Linien, Netz, Banden, Tribünen, Zuschauer, Licht
 
+import { PlatzHelfer } from './platzhelfer.js';
 import * as THREE from 'three';
 import { COURT as C, netHeightAt } from './physics.js';
 import { ladeRequisiten, requisit } from './requisiten.js';
@@ -187,6 +188,7 @@ export class Stadium {
   }
 
   clear() {
+    this.helfer = null;
     if (!this.group) return;
     this.group.traverse((o) => {
       // Formen und Bilder der fertigen Modelle (requisiten.js) werden weiter gebraucht – die bleiben
@@ -331,13 +333,20 @@ export class Stadium {
       if (stuhl && bank1 && bank2) G.remove(kloetze);
       if (!gross || quality === 'niedrig') return;  // kleine Turniere haben keine Ballkinder und Linienrichter
       const hemd = { farbe: shade(th.wall, 1.5), hell: [0.3, 0.72] };       // Kleidung in der Farbe des Turniers
-      // Ballkinder: zwei am Netz, vier hinten in den Ecken
-      stelle('ballkind', C.NET_W + 1.3, 0, -1, 0, hemd);
-      stelle('ballkind', chairX - 0.2, -1.5, 1, 0, hemd);
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) stelle('ballkind', sx * (RUN_X - 1.6), sz * (RUN_Z - 0.7), 0, -sz, hemd);
-      // Linienrichter: an den Grundlinien (schauen die Linie entlang) und hinten an den Seitenlinien
-      for (const sz of [-1, 1]) stelle('linienrichter', RUN_X - 1.0, sz * C.L, -1, 0);
-      for (const sx of [-1, 1]) stelle('linienrichter', sx * C.W, -(RUN_Z - 0.9), 0, 1);
+      // Ballkinder und Linienrichter, die sich bewegen (platzhelfer.js). Fehlen die Modelle, stehen die alten, starren Figuren da.
+      const starr = () => {
+        // Ballkinder: zwei am Netz, vier hinten in den Ecken
+        stelle('ballkind', C.NET_W + 1.3, 0, -1, 0, hemd);
+        stelle('ballkind', chairX - 0.2, -1.5, 1, 0, hemd);
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) stelle('ballkind', sx * (RUN_X - 1.6), sz * (RUN_Z - 0.7), 0, -sz, hemd);
+        // Linienrichter: an den Grundlinien (schauen die Linie entlang) und hinten an den Seitenlinien
+        for (const sz of [-1, 1]) stelle('linienrichter', RUN_X - 1.0, sz * C.L, -1, 0);
+        for (const sx of [-1, 1]) stelle('linienrichter', sx * C.W, -(RUN_Z - 0.9), 0, 1);
+      };
+      PlatzHelfer.baue(RUN_X, RUN_Z, chairX, hemd).then((helfer) => {
+        if (this.group !== G) return;
+        this.helfer = helfer; G.add(helfer.gruppe);
+      }).catch((e) => { console.warn('Bewegte Ballkinder konnten nicht geladen werden:', e); if (this.group === G) starr(); });
     });
 
     // --- Banden mit Schriftzug ---
@@ -682,8 +691,9 @@ export class Stadium {
     this.jubelStaerke = Math.max(this.jubelStaerke || 0, staerke);
   }
 
-  // Jedes Bild aufrufen: lässt den Jubel langsam ausklingen
-  update(dt) {
+  // Jedes Bild aufrufen: lässt den Jubel langsam ausklingen und die Helfer am Platz arbeiten (zustand = match.state)
+  update(dt, zustand = '') {
+    if (this.helfer) this.helfer.schritt(dt, zustand);
     if (!this.zuschauerWerte) return;
     this.jubelStaerke = Math.max(0, (this.jubelStaerke || 0) - dt * 0.35);
     this.zuschauerWerte.uZeit.value += dt;

@@ -1,11 +1,13 @@
 // Besucher für das Turniergelände backen: aus den Menschen b1 … b7 (tools/mensch/bau.sh b1 b2 …) werden kleine Dateien
 // assets/besucher/b1.glb … – jede mit 13 festen Haltungen (acht Schritt-Bilder, Stehen, Handy, Foto, Hüften, Reden).
 //   node tools/mensch/menge.mjs b1 b2 b3 b4 b5 b6 b7
+//   node tools/mensch/menge.mjs ballkind linienrichter      (Laufen, Hocken, Ball aufheben · Bereit, „Aus!“ nach rechts und links, „Gut“)
 // Braucht: den Server (python3 tools/server.py), Playwright mit Chromium und npx (gltf-transform zum Verkleinern).
 import fs from 'fs'; import path from 'path'; import { execSync } from 'child_process'; import { createRequire } from 'module';
 const require = createRequire(fs.existsSync('/opt/node-tools/node_modules/') ? '/opt/node-tools/node_modules/' : import.meta.url);
 const { chromium } = require('playwright');
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
+const LEUTE = { ballkind: ['kind', 4600, 1024], linienrichter: ['richter', 4600, 1024] };      // sie stehen am Platz, also näher an der Kamera: mehr Dreiecke, größeres Bild
 const DREIECKE = 1800;       // so viele Dreiecke hat ein Besucher ungefähr (ein Spieler hat 28.000)
 
 const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -17,10 +19,10 @@ fs.mkdirSync(path.join(S, 'klein'), { recursive: true }); fs.mkdirSync(path.join
 const tu = (b) => execSync('npx --yes @gltf-transform/cli ' + b, { stdio: 'pipe' }).toString();
 for (const wer of process.argv.slice(2)) {
   // ---- 1. klein rechnen (die Gewichte für die Knochen bleiben dabei an den Punkten hängen)
-  const gross = path.join(S, wer + '.glb'), klein = path.join(S, 'klein', wer + '.glb');
+  const gross = path.join(S, (LEUTE[wer] ? LEUTE[wer][0] : wer) + '.glb'), klein = path.join(S, 'klein', wer + '.glb');
   if (fs.existsSync(gross)) {
     const vorher = +(/TRIANGLES[^\d]+\d+[^\d]+([\d,]+)/.exec(tu(`inspect ${gross}`).replace(/\x1b\[\d+m/g, '')) || [0, '28000'])[1].replace(/,/g, '');
-    tu(`weld ${gross} ${klein}`); tu(`simplify ${klein} ${klein} --ratio ${(DREIECKE / vorher).toFixed(4)} --error 0.03`); tu(`resize ${klein} ${klein} --width 512 --height 256`);
+    tu(`weld ${gross} ${klein}`); tu(`simplify ${klein} ${klein} --ratio ${((LEUTE[wer] ? LEUTE[wer][1] : DREIECKE) / vorher).toFixed(4)} --error 0.03`); tu(`resize ${klein} ${klein} --width ${LEUTE[wer] ? 1024 : 512} --height ${LEUTE[wer] ? 512 : 256}`);
   }
   // ---- 2. in allen Haltungen backen (tools/mensch/menge.html)
   await page.goto('http://localhost:8765/tools/mensch/menge.html?wer=' + wer);
